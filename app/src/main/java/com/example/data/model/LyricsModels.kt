@@ -1,7 +1,10 @@
 package com.example.data.model
 
-import androidx.annotation.ColorInt
+import android.content.Context
 import android.graphics.Color as AndroidColor
+import android.os.Build
+import androidx.annotation.ColorInt
+import androidx.core.content.ContextCompat
 
 data class LyricLine(
     val timestampMs: Long,
@@ -53,16 +56,26 @@ data class PlaybackSnapshot(
     val updatedAtElapsedMs: Long = 0L,
     val playbackSpeed: Float = 1f,
 ) {
-    fun estimatedPositionMs(nowElapsedMs: Long): Long {
+    fun estimatedPositionMs(nowElapsedMs: Long, offsetMs: Long = 0L): Long {
         if (!hasActiveSession && !isPreview) return 0L
         val raw = if (isPlaying && updatedAtElapsedMs > 0L) {
-            positionMs + ((nowElapsedMs - updatedAtElapsedMs) * playbackSpeed).toLong().coerceAtLeast(0L)
+            positionMs + ((nowElapsedMs - updatedAtElapsedMs) * playbackSpeed).toLong().coerceAtLeast(0L) + offsetMs
         } else {
-            positionMs
+            positionMs + offsetMs
         }
         return if (durationMs > 0L) raw.coerceIn(0L, durationMs) else raw.coerceAtLeast(0L)
     }
 }
+
+data class ResolvedWidgetColors(
+    @ColorInt val backgroundColor: Int,
+    @ColorInt val surfaceColor: Int,
+    @ColorInt val primaryTextColor: Int,
+    @ColorInt val mutedTextColor: Int,
+    @ColorInt val accentColor: Int,
+    @ColorInt val onAccentColor: Int,
+    val isLight: Boolean,
+)
 
 enum class WidgetThemePreset(
     val id: String,
@@ -72,63 +85,126 @@ enum class WidgetThemePreset(
     @ColorInt val primaryTextColor: Int,
     @ColorInt val mutedTextColor: Int,
     @ColorInt val accentColor: Int,
+    @ColorInt val onAccentColor: Int,
     val isLight: Boolean = false,
+    val isDynamic: Boolean = false,
 ) {
-    OBSIDIAN(
-        id = "obsidian",
-        label = "Obsidian",
-        backgroundColor = AndroidColor.parseColor("#111118"),
-        surfaceColor = AndroidColor.parseColor("#1D1D28"),
-        primaryTextColor = AndroidColor.parseColor("#F5F2ED"),
-        mutedTextColor = AndroidColor.parseColor("#99F5F2ED"),
-        accentColor = AndroidColor.parseColor("#FF6B4A"),
+    DYNAMIC(
+        id = "dynamic",
+        label = "Material You",
+        backgroundColor = AndroidColor.parseColor("#E8EDF5"),
+        surfaceColor = AndroidColor.parseColor("#DCE4F0"),
+        primaryTextColor = AndroidColor.parseColor("#181C22"),
+        mutedTextColor = AndroidColor.parseColor("#99181C22"),
+        accentColor = AndroidColor.parseColor("#1A73E8"),
+        onAccentColor = AndroidColor.parseColor("#FFFFFF"),
+        isLight = true,
+        isDynamic = true,
     ),
-    SUNSET(
-        id = "sunset",
-        label = "Vinyl",
-        backgroundColor = AndroidColor.parseColor("#241215"),
-        surfaceColor = AndroidColor.parseColor("#351B1F"),
-        primaryTextColor = AndroidColor.parseColor("#FFF4EC"),
-        mutedTextColor = AndroidColor.parseColor("#99FFF4EC"),
-        accentColor = AndroidColor.parseColor("#FF8C61"),
+    DARK(
+        id = "dark",
+        label = "Dark",
+        backgroundColor = AndroidColor.parseColor("#1C1E24"),
+        surfaceColor = AndroidColor.parseColor("#2A2D36"),
+        primaryTextColor = AndroidColor.parseColor("#F1F3F4"),
+        mutedTextColor = AndroidColor.parseColor("#A6F1F3F4"),
+        accentColor = AndroidColor.parseColor("#8AB4F8"),
+        onAccentColor = AndroidColor.parseColor("#0D1B2E"),
+    ),
+    AMOLED(
+        id = "amoled",
+        label = "AMOLED",
+        backgroundColor = AndroidColor.parseColor("#000000"),
+        surfaceColor = AndroidColor.parseColor("#141416"),
+        primaryTextColor = AndroidColor.parseColor("#FFFFFF"),
+        mutedTextColor = AndroidColor.parseColor("#99FFFFFF"),
+        accentColor = AndroidColor.parseColor("#A8C7FA"),
+        onAccentColor = AndroidColor.parseColor("#062E6F"),
+    ),
+    LIGHT(
+        id = "light",
+        label = "Light",
+        backgroundColor = AndroidColor.parseColor("#F8F9FA"),
+        surfaceColor = AndroidColor.parseColor("#E8EAED"),
+        primaryTextColor = AndroidColor.parseColor("#1F1F1F"),
+        mutedTextColor = AndroidColor.parseColor("#991F1F1F"),
+        accentColor = AndroidColor.parseColor("#0B57D0"),
+        onAccentColor = AndroidColor.parseColor("#FFFFFF"),
+        isLight = true,
     ),
     INDIGO(
         id = "indigo",
-        label = "Midnight",
-        backgroundColor = AndroidColor.parseColor("#10162E"),
-        surfaceColor = AndroidColor.parseColor("#1A2347"),
-        primaryTextColor = AndroidColor.parseColor("#EEF2FF"),
-        mutedTextColor = AndroidColor.parseColor("#99EEF2FF"),
-        accentColor = AndroidColor.parseColor("#7AA2FF"),
+        label = "Night",
+        backgroundColor = AndroidColor.parseColor("#11172A"),
+        surfaceColor = AndroidColor.parseColor("#1D2642"),
+        primaryTextColor = AndroidColor.parseColor("#ECF1FF"),
+        mutedTextColor = AndroidColor.parseColor("#99ECF1FF"),
+        accentColor = AndroidColor.parseColor("#93B4FF"),
+        onAccentColor = AndroidColor.parseColor("#0B1F4E"),
     ),
-    FOREST(
-        id = "forest",
-        label = "Moss",
-        backgroundColor = AndroidColor.parseColor("#0F1B17"),
-        surfaceColor = AndroidColor.parseColor("#182B25"),
-        primaryTextColor = AndroidColor.parseColor("#EFFAF5"),
-        mutedTextColor = AndroidColor.parseColor("#99EFFAF5"),
-        accentColor = AndroidColor.parseColor("#54D19E"),
-    ),
-    PAPER(
-        id = "paper",
-        label = "Paper",
-        backgroundColor = AndroidColor.parseColor("#FAF7F2"),
-        surfaceColor = AndroidColor.parseColor("#EDE7DE"),
-        primaryTextColor = AndroidColor.parseColor("#18161C"),
-        mutedTextColor = AndroidColor.parseColor("#8C18161C"),
-        accentColor = AndroidColor.parseColor("#D94D2D"),
-        isLight = true,
+    WARM(
+        id = "warm",
+        label = "Warm",
+        backgroundColor = AndroidColor.parseColor("#261D1A"),
+        surfaceColor = AndroidColor.parseColor("#382B26"),
+        primaryTextColor = AndroidColor.parseColor("#FFF2EC"),
+        mutedTextColor = AndroidColor.parseColor("#99FFF2EC"),
+        accentColor = AndroidColor.parseColor("#FFB59B"),
+        onAccentColor = AndroidColor.parseColor("#4D1E0C"),
     );
+
+    fun resolve(context: Context): ResolvedWidgetColors {
+        if (isDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            val isDarkMode = (context.resources.configuration.uiMode and
+                android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
+                android.content.res.Configuration.UI_MODE_NIGHT_YES
+            return if (isDarkMode) {
+                val bg = ContextCompat.getColor(context, android.R.color.system_neutral1_900)
+                val surf = ContextCompat.getColor(context, android.R.color.system_neutral2_800)
+                val primary = ContextCompat.getColor(context, android.R.color.system_neutral1_50)
+                val muted = withAlpha(primary, 0.68f)
+                val accent = ContextCompat.getColor(context, android.R.color.system_accent1_200)
+                val onAccent = ContextCompat.getColor(context, android.R.color.system_accent1_800)
+                ResolvedWidgetColors(bg, surf, primary, muted, accent, onAccent, isLight = false)
+            } else {
+                val bg = ContextCompat.getColor(context, android.R.color.system_accent2_50)
+                val surf = ContextCompat.getColor(context, android.R.color.system_accent1_100)
+                val primary = ContextCompat.getColor(context, android.R.color.system_neutral1_900)
+                val muted = withAlpha(primary, 0.66f)
+                val accent = ContextCompat.getColor(context, android.R.color.system_accent1_600)
+                val onAccent = ContextCompat.getColor(context, android.R.color.system_neutral1_0)
+                ResolvedWidgetColors(bg, surf, primary, muted, accent, onAccent, isLight = true)
+            }
+        }
+        return ResolvedWidgetColors(
+            backgroundColor = backgroundColor,
+            surfaceColor = surfaceColor,
+            primaryTextColor = primaryTextColor,
+            mutedTextColor = mutedTextColor,
+            accentColor = accentColor,
+            onAccentColor = onAccentColor,
+            isLight = isLight,
+        )
+    }
 
     companion object {
         fun fromId(id: String?): WidgetThemePreset =
-            entries.firstOrNull { it.id == id } ?: OBSIDIAN
+            entries.firstOrNull { it.id == id } ?: DYNAMIC
+
+        private fun withAlpha(@ColorInt color: Int, alphaFraction: Float): Int {
+            val a = (alphaFraction.coerceIn(0f, 1f) * 255).toInt()
+            return AndroidColor.argb(
+                a,
+                AndroidColor.red(color),
+                AndroidColor.green(color),
+                AndroidColor.blue(color),
+            )
+        }
     }
 }
 
 enum class WidgetTextAlign(val id: String, val label: String) {
-    LEFT("left", "Left"),
+    LEFT("left", "Start"),
     CENTER("center", "Center");
 
     companion object {
@@ -138,11 +214,12 @@ enum class WidgetTextAlign(val id: String, val label: String) {
 }
 
 data class WidgetSettings(
-    val themePreset: WidgetThemePreset = WidgetThemePreset.OBSIDIAN,
+    val themePreset: WidgetThemePreset = WidgetThemePreset.DYNAMIC,
     val fontScaleSp: Float = 16f,
     val visibleLines: Int = 3,
     val textAlign: WidgetTextAlign = WidgetTextAlign.LEFT,
-    val backgroundOpacity: Float = 0.94f,
+    val backgroundOpacity: Float = 0.96f,
+    val syncOffsetMs: Long = 0L,
     val showAlbumArt: Boolean = true,
     val showProgressBar: Boolean = true,
     val showControls: Boolean = true,

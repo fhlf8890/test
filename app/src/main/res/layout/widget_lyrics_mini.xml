@@ -20,14 +20,14 @@
         android:orientation="horizontal"
         android:paddingStart="12dp"
         android:paddingTop="6dp"
-        android:paddingEnd="8dp"
+        android:paddingEnd="10dp"
         android:paddingBottom="6dp">
 
         <ImageView
             android:id="@+id/mini_album_art"
-            android:layout_width="36dp"
-            android:layout_height="36dp"
-            android:layout_marginEnd="10dp"
+            android:layout_width="38dp"
+            android:layout_height="38dp"
+            android:layout_marginEnd="12dp"
             android:contentDescription="@string/widget_name_mini"
             android:scaleType="centerCrop"
             android:src="@drawable/img_vinyl_placeholder" />
@@ -43,6 +43,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
                 android:maxLines="1"
                 android:text="@string/widget_idle_lyric"
                 android:textColor="@color/widget_text_primary"
@@ -54,21 +55,35 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
+                android:fontFamily="sans-serif"
                 android:maxLines="1"
                 android:text="@string/widget_idle_title"
                 android:textColor="@color/widget_text_muted"
-                android:textSize="11sp" />
+                android:textSize="11.5sp" />
         </LinearLayout>
 
-        <ImageButton
-            android:id="@+id/mini_btn_play_pause"
+        <FrameLayout
             android:layout_width="38dp"
             android:layout_height="38dp"
-            android:layout_marginStart="6dp"
-            android:background="@drawable/widget_accent_circle"
-            android:contentDescription="@string/action_play_pause"
-            android:padding="9dp"
-            android:scaleType="fitCenter"
-            android:src="@drawable/ic_widget_play" />
+            android:layout_marginStart="8dp">
+
+            <ImageView
+                android:id="@+id/mini_play_bg"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@null"
+                android:scaleType="fitXY"
+                android:src="@drawable/widget_accent_circle" />
+
+            <ImageButton
+                android:id="@+id/mini_btn_play_pause"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:background="@android:color/transparent"
+                android:contentDescription="@string/action_play_pause"
+                android:padding="9dp"
+                android:scaleType="fitCenter"
+                android:src="@drawable/ic_widget_play" />
+        </FrameLayout>
     </LinearLayout>
 </FrameLayout>

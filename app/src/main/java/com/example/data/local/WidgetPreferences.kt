@@ -7,6 +7,7 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.WidgetSettings
@@ -26,6 +27,7 @@ class WidgetPreferences(private val context: Context) {
         val VISIBLE_LINES = intPreferencesKey("visible_lines")
         val TEXT_ALIGN = stringPreferencesKey("text_align")
         val BG_OPACITY = floatPreferencesKey("bg_opacity")
+        val SYNC_OFFSET_MS = longPreferencesKey("sync_offset_ms")
         val SHOW_ALBUM_ART = booleanPreferencesKey("show_album_art")
         val SHOW_PROGRESS = booleanPreferencesKey("show_progress")
         val SHOW_CONTROLS = booleanPreferencesKey("show_controls")
@@ -37,7 +39,8 @@ class WidgetPreferences(private val context: Context) {
             fontScaleSp = (prefs[Keys.FONT_SCALE] ?: 16f).coerceIn(12f, 22f),
             visibleLines = (prefs[Keys.VISIBLE_LINES] ?: 3).coerceIn(1, 5),
             textAlign = WidgetTextAlign.fromId(prefs[Keys.TEXT_ALIGN]),
-            backgroundOpacity = (prefs[Keys.BG_OPACITY] ?: 0.94f).coerceIn(0.4f, 1.0f),
+            backgroundOpacity = (prefs[Keys.BG_OPACITY] ?: 0.96f).coerceIn(0.45f, 1.0f),
+            syncOffsetMs = (prefs[Keys.SYNC_OFFSET_MS] ?: 0L).coerceIn(-2000L, 2000L),
             showAlbumArt = prefs[Keys.SHOW_ALBUM_ART] ?: true,
             showProgressBar = prefs[Keys.SHOW_PROGRESS] ?: true,
             showControls = prefs[Keys.SHOW_CONTROLS] ?: true,
@@ -53,7 +56,8 @@ class WidgetPreferences(private val context: Context) {
                 fontScaleSp = (prefs[Keys.FONT_SCALE] ?: 16f).coerceIn(12f, 22f),
                 visibleLines = (prefs[Keys.VISIBLE_LINES] ?: 3).coerceIn(1, 5),
                 textAlign = WidgetTextAlign.fromId(prefs[Keys.TEXT_ALIGN]),
-                backgroundOpacity = (prefs[Keys.BG_OPACITY] ?: 0.94f).coerceIn(0.4f, 1.0f),
+                backgroundOpacity = (prefs[Keys.BG_OPACITY] ?: 0.96f).coerceIn(0.45f, 1.0f),
+                syncOffsetMs = (prefs[Keys.SYNC_OFFSET_MS] ?: 0L).coerceIn(-2000L, 2000L),
                 showAlbumArt = prefs[Keys.SHOW_ALBUM_ART] ?: true,
                 showProgressBar = prefs[Keys.SHOW_PROGRESS] ?: true,
                 showControls = prefs[Keys.SHOW_CONTROLS] ?: true,
@@ -63,7 +67,8 @@ class WidgetPreferences(private val context: Context) {
             prefs[Keys.FONT_SCALE] = updated.fontScaleSp.coerceIn(12f, 22f)
             prefs[Keys.VISIBLE_LINES] = updated.visibleLines.coerceIn(1, 5)
             prefs[Keys.TEXT_ALIGN] = updated.textAlign.id
-            prefs[Keys.BG_OPACITY] = updated.backgroundOpacity.coerceIn(0.4f, 1.0f)
+            prefs[Keys.BG_OPACITY] = updated.backgroundOpacity.coerceIn(0.45f, 1.0f)
+            prefs[Keys.SYNC_OFFSET_MS] = updated.syncOffsetMs.coerceIn(-2000L, 2000L)
             prefs[Keys.SHOW_ALBUM_ART] = updated.showAlbumArt
             prefs[Keys.SHOW_PROGRESS] = updated.showProgressBar
             prefs[Keys.SHOW_CONTROLS] = updated.showControls

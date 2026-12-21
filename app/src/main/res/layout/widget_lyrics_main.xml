@@ -5,7 +5,7 @@
     android:layout_height="match_parent"
     android:padding="2dp">
 
-    <!-- Tintable rounded background layer with customizable opacity -->
+    <!-- Material You rounded background container -->
     <ImageView
         android:id="@+id/widget_bg"
         android:layout_width="match_parent"
@@ -23,7 +23,7 @@
         android:paddingEnd="14dp"
         android:paddingBottom="12dp">
 
-        <!-- Header: Album Art + Track Meta + Playback Controls -->
+        <!-- Android Media Player Style Header -->
         <LinearLayout
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
@@ -34,7 +34,7 @@
                 android:id="@+id/widget_album_art"
                 android:layout_width="40dp"
                 android:layout_height="40dp"
-                android:layout_marginEnd="10dp"
+                android:layout_marginEnd="12dp"
                 android:contentDescription="@string/widget_name_main"
                 android:scaleType="centerCrop"
                 android:src="@drawable/img_vinyl_placeholder" />
@@ -50,21 +50,22 @@
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
                     android:maxLines="1"
                     android:text="@string/widget_idle_title"
                     android:textColor="@color/widget_text_primary"
-                    android:textSize="13sp"
-                    android:textStyle="bold" />
+                    android:textSize="13.5sp" />
 
                 <TextView
                     android:id="@+id/widget_artist"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:ellipsize="end"
+                    android:fontFamily="sans-serif"
                     android:maxLines="1"
                     android:text="VerseBar"
                     android:textColor="@color/widget_text_muted"
-                    android:textSize="11sp" />
+                    android:textSize="11.5sp" />
             </LinearLayout>
 
             <LinearLayout
@@ -76,43 +77,58 @@
 
                 <ImageButton
                     android:id="@+id/widget_btn_prev"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
                     android:background="@android:color/transparent"
                     android:contentDescription="@string/action_previous"
-                    android:padding="7dp"
+                    android:padding="6dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_widget_prev" />
 
-                <ImageButton
-                    android:id="@+id/widget_btn_play_pause"
-                    android:layout_width="38dp"
-                    android:layout_height="38dp"
-                    android:background="@drawable/widget_accent_circle"
-                    android:contentDescription="@string/action_play_pause"
-                    android:padding="8dp"
-                    android:scaleType="fitCenter"
-                    android:src="@drawable/ic_widget_play" />
+                <FrameLayout
+                    android:layout_width="40dp"
+                    android:layout_height="40dp"
+                    android:layout_marginStart="2dp"
+                    android:layout_marginEnd="2dp">
+
+                    <ImageView
+                        android:id="@+id/widget_play_bg"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:contentDescription="@null"
+                        android:scaleType="fitXY"
+                        android:src="@drawable/widget_accent_circle" />
+
+                    <ImageButton
+                        android:id="@+id/widget_btn_play_pause"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:background="@android:color/transparent"
+                        android:contentDescription="@string/action_play_pause"
+                        android:padding="10dp"
+                        android:scaleType="fitCenter"
+                        android:src="@drawable/ic_widget_play" />
+                </FrameLayout>
 
                 <ImageButton
                     android:id="@+id/widget_btn_next"
-                    android:layout_width="36dp"
-                    android:layout_height="36dp"
+                    android:layout_width="34dp"
+                    android:layout_height="34dp"
                     android:background="@android:color/transparent"
                     android:contentDescription="@string/action_next"
-                    android:padding="7dp"
+                    android:padding="6dp"
                     android:scaleType="fitCenter"
                     android:src="@drawable/ic_widget_next" />
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Accent divider strip -->
+        <!-- Synced Lyrics Stage -->
         <LinearLayout
             android:id="@+id/widget_lyrics_container"
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_marginTop="8dp"
-            android:layout_marginBottom="6dp"
+            android:layout_marginBottom="8dp"
             android:layout_weight="1"
             android:gravity="center_vertical"
             android:orientation="vertical">
@@ -122,6 +138,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
+                android:fontFamily="sans-serif"
                 android:maxLines="1"
                 android:paddingBottom="2dp"
                 android:textColor="@color/widget_text_muted"
@@ -133,6 +150,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
+                android:fontFamily="sans-serif"
                 android:maxLines="1"
                 android:paddingBottom="3dp"
                 android:textColor="@color/widget_text_muted"
@@ -143,6 +161,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
+                android:fontFamily="sans-serif-medium"
                 android:lineSpacingExtra="1dp"
                 android:maxLines="2"
                 android:text="@string/widget_idle_lyric"
@@ -155,6 +174,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
+                android:fontFamily="sans-serif"
                 android:maxLines="1"
                 android:paddingTop="3dp"
                 android:textColor="@color/widget_text_muted"
@@ -165,6 +185,7 @@
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
+                android:fontFamily="sans-serif"
                 android:maxLines="1"
                 android:paddingTop="2dp"
                 android:textColor="@color/widget_text_muted"
@@ -172,12 +193,12 @@
                 android:visibility="gone" />
         </LinearLayout>
 
-        <!-- Bottom Progress Bar -->
+        <!-- Material 3 Rounded Progress Indicator -->
         <ProgressBar
             android:id="@+id/widget_progress"
             style="?android:attr/progressBarStyleHorizontal"
             android:layout_width="match_parent"
-            android:layout_height="3dp"
+            android:layout_height="4dp"
             android:max="100"
             android:progress="0"
             android:progressDrawable="@drawable/widget_progress_bar" />

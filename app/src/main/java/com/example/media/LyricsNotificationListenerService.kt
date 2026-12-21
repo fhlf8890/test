@@ -6,6 +6,7 @@ import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Build
 import android.service.notification.NotificationListenerService
 import android.service.notification.StatusBarNotification
 
@@ -44,11 +45,17 @@ class LyricsNotificationListenerService : NotificationListenerService() {
         super.onListenerDisconnected()
         unregisterSessionListener()
         PlaybackCoordinator.getInstance(applicationContext).refreshPermissionState()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+            try {
+                requestRebind(ComponentName(this, LyricsNotificationListenerService::class.java))
+            } catch (_: Exception) {
+            }
+        }
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        // Re-check sessions if a media app starts posting notifications
-        if (currentController == null) {
+        // Re-check sessions if a media app starts posting notifications or controller became stale
+        if (currentController == null || currentController?.playbackState?.state != PlaybackState.STATE_PLAYING) {
             queryActiveSessions()
         }
     }
@@ -76,12 +83,10 @@ class LyricsNotificationListenerService : NotificationListenerService() {
         try {
             sessionManager?.removeOnActiveSessionsChangedListener(sessionsListener)
         } catch (_: Exception) {
-            // Ignore cleanup errors
         }
         try {
             currentController?.unregisterCallback(controllerCallback)
         } catch (_: Exception) {
-            // Ignore cleanup errors
         }
         currentController = null
     }
@@ -92,7 +97,6 @@ class LyricsNotificationListenerService : NotificationListenerService() {
         try {
             attachBestController(manager.getActiveSessions(component))
         } catch (_: SecurityException) {
-            // Permission revoked
         }
     }
 
@@ -114,7 +118,6 @@ class LyricsNotificationListenerService : NotificationListenerService() {
             ?.firstOrNull()
 
         if (best?.sessionToken == currentController?.sessionToken && best != null) {
-            // Still ensure latest state is forwarded
             PlaybackCoordinator.getInstance(applicationContext).onActiveControllerChanged(best)
             return
         }

@@ -17,6 +17,7 @@ import com.example.MainActivity
 import com.example.R
 import com.example.data.model.LyricsLoadState
 import com.example.data.model.PlaybackSnapshot
+import com.example.data.model.ResolvedWidgetColors
 import com.example.data.model.WidgetSettings
 import com.example.data.model.WidgetTextAlign
 import com.example.data.parser.LrcParser
@@ -27,6 +28,9 @@ object LyricsWidgetRenderer {
     const val ACTION_PLAY_PAUSE = "com.example.versebar.ACTION_PLAY_PAUSE"
     const val ACTION_NEXT = "com.example.versebar.ACTION_NEXT"
 
+    /**
+     * Full widget render — called only when track, album art, play state, or style changes.
+     */
     fun updateAllWidgets(
         context: Context,
         playback: PlaybackSnapshot,
@@ -38,6 +42,7 @@ object LyricsWidgetRenderer {
         hasNotificationAccess: Boolean,
     ) {
         val manager = AppWidgetManager.getInstance(context)
+        val colors = settings.themePreset.resolve(context)
 
         val mainIds = manager.getAppWidgetIds(ComponentName(context, LyricsWidgetProvider::class.java))
         mainIds.forEach { appWidgetId ->
@@ -50,6 +55,7 @@ object LyricsWidgetRenderer {
                 activeLineIndex = activeLineIndex,
                 positionMs = positionMs,
                 settings = settings,
+                colors = colors,
                 albumArt = albumArt,
                 hasNotificationAccess = hasNotificationAccess,
                 minHeightDp = minHeightDp,
@@ -65,10 +71,72 @@ object LyricsWidgetRenderer {
                 lyricsState = lyricsState,
                 activeLineIndex = activeLineIndex,
                 settings = settings,
+                colors = colors,
                 albumArt = albumArt,
                 hasNotificationAccess = hasNotificationAccess,
             )
             manager.updateAppWidget(appWidgetId, views)
+        }
+    }
+
+    /**
+     * Ultra-fast partial delta update — sends ONLY lyric text strings and progress integer
+     * via [AppWidgetManager.partiallyUpdateAppWidget] without re-sending album art bitmaps.
+     */
+    fun partiallyUpdateLyrics(
+        context: Context,
+        playback: PlaybackSnapshot,
+        lyricsState: LyricsLoadState,
+        activeLineIndex: Int,
+        positionMs: Long,
+        settings: WidgetSettings,
+        hasNotificationAccess: Boolean,
+    ) {
+        val manager = AppWidgetManager.getInstance(context)
+        val colors = settings.themePreset.resolve(context)
+        val window = resolveLyricWindow(context, playback, lyricsState, activeLineIndex, hasNotificationAccess)
+        val gravity = if (settings.textAlign == WidgetTextAlign.CENTER) {
+            Gravity.CENTER_HORIZONTAL
+        } else {
+            Gravity.START
+        }
+        val currentSize = settings.fontScaleSp.coerceIn(12f, 22f)
+        val nearSize = (currentSize - 3f).coerceAtLeast(10f)
+        val farSize = (currentSize - 4f).coerceAtLeast(9.5f)
+
+        val mainIds = manager.getAppWidgetIds(ComponentName(context, LyricsWidgetProvider::class.java))
+        mainIds.forEach { appWidgetId ->
+            val options = manager.getAppWidgetOptions(appWidgetId)
+            val minHeightDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 120) ?: 120
+            val effectiveVisibleLines = when {
+                minHeightDp < 100 -> 1
+                minHeightDp < 150 -> minOf(settings.visibleLines, 3)
+                else -> settings.visibleLines
+            }
+            val partial = RemoteViews(context.packageName, R.layout.widget_lyrics_main)
+            partial.setTextViewText(R.id.widget_lyric_current, window.current)
+            partial.setTextColor(R.id.widget_lyric_current, colors.primaryTextColor)
+            partial.setTextViewTextSize(R.id.widget_lyric_current, TypedValue.COMPLEX_UNIT_SP, currentSize)
+            partial.setInt(R.id.widget_lyric_current, "setGravity", gravity)
+
+            bindOptionalLine(partial, R.id.widget_lyric_prev1, window.prev1, effectiveVisibleLines >= 3, colors.mutedTextColor, nearSize, gravity)
+            bindOptionalLine(partial, R.id.widget_lyric_next1, window.next1, effectiveVisibleLines >= 3, colors.mutedTextColor, nearSize, gravity)
+            bindOptionalLine(partial, R.id.widget_lyric_prev2, window.prev2, effectiveVisibleLines >= 5, colors.mutedTextColor, farSize, gravity)
+            bindOptionalLine(partial, R.id.widget_lyric_next2, window.next2, effectiveVisibleLines >= 5, colors.mutedTextColor, farSize, gravity)
+
+            if (settings.showProgressBar && playback.hasActiveSession && playback.durationMs > 0L) {
+                val progress = ((positionMs * 100L) / playback.durationMs).toInt().coerceIn(0, 100)
+                partial.setProgressBar(R.id.widget_progress, 100, progress, false)
+            }
+            manager.partiallyUpdateAppWidget(appWidgetId, partial)
+        }
+
+        val miniIds = manager.getAppWidgetIds(ComponentName(context, MiniLyricsWidgetProvider::class.java))
+        miniIds.forEach { appWidgetId ->
+            val partial = RemoteViews(context.packageName, R.layout.widget_lyrics_mini)
+            partial.setTextViewText(R.id.mini_lyric_current, window.current)
+            partial.setTextColor(R.id.mini_lyric_current, colors.primaryTextColor)
+            manager.partiallyUpdateAppWidget(appWidgetId, partial)
         }
     }
 
@@ -79,19 +147,17 @@ object LyricsWidgetRenderer {
         activeLineIndex: Int,
         positionMs: Long,
         settings: WidgetSettings,
+        colors: ResolvedWidgetColors,
         albumArt: Bitmap?,
         hasNotificationAccess: Boolean,
         minHeightDp: Int,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_lyrics_main)
-        val preset = settings.themePreset
-        val alphaInt = (settings.backgroundOpacity.coerceIn(0.4f, 1f) * 255).toInt()
+        val alphaInt = (settings.backgroundOpacity.coerceIn(0.45f, 1f) * 255).toInt()
 
-        // Background tint + opacity
-        views.setInt(R.id.widget_bg, "setColorFilter", preset.backgroundColor)
+        views.setInt(R.id.widget_bg, "setColorFilter", colors.backgroundColor)
         views.setInt(R.id.widget_bg, "setImageAlpha", alphaInt)
 
-        // Tap root to open app (or notification access settings if missing & idle)
         val rootIntent = if (!hasNotificationAccess && !playback.hasActiveSession) {
             PendingIntent.getActivity(
                 context,
@@ -104,7 +170,6 @@ object LyricsWidgetRenderer {
         }
         views.setOnClickPendingIntent(R.id.widget_root, rootIntent)
 
-        // Album art
         if (settings.showAlbumArt) {
             views.setViewVisibility(R.id.widget_album_art, View.VISIBLE)
             if (albumArt != null) {
@@ -116,7 +181,6 @@ object LyricsWidgetRenderer {
             views.setViewVisibility(R.id.widget_album_art, View.GONE)
         }
 
-        // Title & Artist
         val titleText = if (playback.hasActiveSession && playback.title.isNotBlank()) {
             playback.title
         } else {
@@ -130,19 +194,19 @@ object LyricsWidgetRenderer {
         }
         views.setTextViewText(R.id.widget_title, titleText)
         views.setTextViewText(R.id.widget_artist, artistText)
-        views.setTextColor(R.id.widget_title, preset.primaryTextColor)
-        views.setTextColor(R.id.widget_artist, preset.mutedTextColor)
+        views.setTextColor(R.id.widget_title, colors.primaryTextColor)
+        views.setTextColor(R.id.widget_artist, colors.mutedTextColor)
 
-        // Playback Controls
         if (settings.showControls) {
             views.setViewVisibility(R.id.widget_controls_container, View.VISIBLE)
             views.setImageViewResource(
                 R.id.widget_btn_play_pause,
                 if (playback.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play,
             )
-            views.setInt(R.id.widget_btn_prev, "setColorFilter", preset.primaryTextColor)
-            views.setInt(R.id.widget_btn_next, "setColorFilter", preset.primaryTextColor)
-            views.setInt(R.id.widget_btn_play_pause, "setColorFilter", preset.accentColor)
+            views.setInt(R.id.widget_play_bg, "setColorFilter", colors.accentColor)
+            views.setInt(R.id.widget_btn_play_pause, "setColorFilter", colors.onAccentColor)
+            views.setInt(R.id.widget_btn_prev, "setColorFilter", colors.primaryTextColor)
+            views.setInt(R.id.widget_btn_next, "setColorFilter", colors.primaryTextColor)
 
             views.setOnClickPendingIntent(R.id.widget_btn_prev, actionIntent(context, ACTION_PREV, 2001))
             views.setOnClickPendingIntent(R.id.widget_btn_play_pause, actionIntent(context, ACTION_PLAY_PAUSE, 2002))
@@ -151,7 +215,6 @@ object LyricsWidgetRenderer {
             views.setViewVisibility(R.id.widget_controls_container, View.GONE)
         }
 
-        // Compute lyric window
         val window = resolveLyricWindow(context, playback, lyricsState, activeLineIndex, hasNotificationAccess)
         val effectiveVisibleLines = when {
             minHeightDp < 100 -> 1
@@ -169,18 +232,16 @@ object LyricsWidgetRenderer {
         val nearSize = (currentSize - 3f).coerceAtLeast(10f)
         val farSize = (currentSize - 4f).coerceAtLeast(9.5f)
 
-        val currentViewId = R.id.widget_lyric_current
-        views.setTextViewText(currentViewId, window.current)
-        views.setTextColor(currentViewId, preset.primaryTextColor)
-        views.setTextViewTextSize(currentViewId, TypedValue.COMPLEX_UNIT_SP, currentSize)
-        views.setInt(currentViewId, "setGravity", gravity)
+        views.setTextViewText(R.id.widget_lyric_current, window.current)
+        views.setTextColor(R.id.widget_lyric_current, colors.primaryTextColor)
+        views.setTextViewTextSize(R.id.widget_lyric_current, TypedValue.COMPLEX_UNIT_SP, currentSize)
+        views.setInt(R.id.widget_lyric_current, "setGravity", gravity)
 
-        bindOptionalLine(views, R.id.widget_lyric_prev1, window.prev1, effectiveVisibleLines >= 3, preset.mutedTextColor, nearSize, gravity)
-        bindOptionalLine(views, R.id.widget_lyric_next1, window.next1, effectiveVisibleLines >= 3, preset.mutedTextColor, nearSize, gravity)
-        bindOptionalLine(views, R.id.widget_lyric_prev2, window.prev2, effectiveVisibleLines >= 5, preset.mutedTextColor, farSize, gravity)
-        bindOptionalLine(views, R.id.widget_lyric_next2, window.next2, effectiveVisibleLines >= 5, preset.mutedTextColor, farSize, gravity)
+        bindOptionalLine(views, R.id.widget_lyric_prev1, window.prev1, effectiveVisibleLines >= 3, colors.mutedTextColor, nearSize, gravity)
+        bindOptionalLine(views, R.id.widget_lyric_next1, window.next1, effectiveVisibleLines >= 3, colors.mutedTextColor, nearSize, gravity)
+        bindOptionalLine(views, R.id.widget_lyric_prev2, window.prev2, effectiveVisibleLines >= 5, colors.mutedTextColor, farSize, gravity)
+        bindOptionalLine(views, R.id.widget_lyric_next2, window.next2, effectiveVisibleLines >= 5, colors.mutedTextColor, farSize, gravity)
 
-        // Progress bar
         if (settings.showProgressBar && playback.hasActiveSession && playback.durationMs > 0L) {
             views.setViewVisibility(R.id.widget_progress, View.VISIBLE)
             val progress = ((positionMs * 100L) / playback.durationMs).toInt().coerceIn(0, 100)
@@ -189,7 +250,7 @@ object LyricsWidgetRenderer {
                 views.setColorStateList(
                     R.id.widget_progress,
                     "setProgressTintList",
-                    ColorStateList.valueOf(preset.accentColor),
+                    ColorStateList.valueOf(colors.accentColor),
                 )
             }
         } else {
@@ -205,14 +266,14 @@ object LyricsWidgetRenderer {
         lyricsState: LyricsLoadState,
         activeLineIndex: Int,
         settings: WidgetSettings,
+        colors: ResolvedWidgetColors,
         albumArt: Bitmap?,
         hasNotificationAccess: Boolean,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_lyrics_mini)
-        val preset = settings.themePreset
-        val alphaInt = (settings.backgroundOpacity.coerceIn(0.4f, 1f) * 255).toInt()
+        val alphaInt = (settings.backgroundOpacity.coerceIn(0.45f, 1f) * 255).toInt()
 
-        views.setInt(R.id.mini_widget_bg, "setColorFilter", preset.backgroundColor)
+        views.setInt(R.id.mini_widget_bg, "setColorFilter", colors.backgroundColor)
         views.setInt(R.id.mini_widget_bg, "setImageAlpha", alphaInt)
         views.setOnClickPendingIntent(R.id.mini_widget_root, openAppIntent(context, 3000))
 
@@ -236,14 +297,15 @@ object LyricsWidgetRenderer {
 
         views.setTextViewText(R.id.mini_lyric_current, window.current)
         views.setTextViewText(R.id.mini_track_meta, meta)
-        views.setTextColor(R.id.mini_lyric_current, preset.primaryTextColor)
-        views.setTextColor(R.id.mini_track_meta, preset.mutedTextColor)
+        views.setTextColor(R.id.mini_lyric_current, colors.primaryTextColor)
+        views.setTextColor(R.id.mini_track_meta, colors.mutedTextColor)
 
         views.setImageViewResource(
             R.id.mini_btn_play_pause,
             if (playback.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play,
         )
-        views.setInt(R.id.mini_btn_play_pause, "setColorFilter", preset.accentColor)
+        views.setInt(R.id.mini_play_bg, "setColorFilter", colors.accentColor)
+        views.setInt(R.id.mini_btn_play_pause, "setColorFilter", colors.onAccentColor)
         views.setOnClickPendingIntent(R.id.mini_btn_play_pause, actionIntent(context, ACTION_PLAY_PAUSE, 3001))
 
         return views

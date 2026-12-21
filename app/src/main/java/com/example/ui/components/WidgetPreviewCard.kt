@@ -24,9 +24,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.MusicNote
 import androidx.compose.material.icons.rounded.Pause
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.SkipNext
@@ -44,8 +44,8 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -57,7 +57,6 @@ import com.example.data.model.LyricsLoadState
 import com.example.data.model.PlaybackSnapshot
 import com.example.data.model.WidgetSettings
 import com.example.data.model.WidgetTextAlign
-import com.example.ui.theme.SpaceGroteskFontFamily
 
 @Composable
 fun WidgetPreviewCard(
@@ -74,61 +73,43 @@ fun WidgetPreviewCard(
     onNext: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    // Framed like a subtle home-screen wallpaper stage so background opacity changes read clearly
+    // Clean Material You tonal launcher-like stage showing opacity & shape authentically
+    val backdropTop = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
+    val backdropBottom = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+
     Box(
         modifier = modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(28.dp))
-            .background(Color(0xFF0A0A0F))
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(28.dp)),
+            .background(
+                Brush.linearGradient(colors = listOf(backdropTop, backdropBottom)),
+            )
+            .padding(horizontal = 16.dp, vertical = 20.dp),
+        contentAlignment = Alignment.Center,
     ) {
-        Image(
-            painter = painterResource(id = R.drawable.img_studio_hero),
-            contentDescription = null,
-            contentScale = ContentScale.Crop,
-            alpha = 0.42f,
-            modifier = Modifier.matchParentSize(),
-        )
-        Box(
-            modifier = Modifier
-                .matchParentSize()
-                .background(
-                    Brush.verticalGradient(
-                        colors = listOf(Color(0x44000000), Color(0x88000000)),
-                    ),
-                ),
-        )
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(18.dp),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (showMini) {
-                MiniWidgetPreviewBody(
-                    playback = playback,
-                    lyricsState = lyricsState,
-                    activeLineIndex = activeLineIndex,
-                    settings = settings,
-                    albumArt = albumArt,
-                    hasNotificationAccess = hasNotificationAccess,
-                    onPlayPause = onPlayPause,
-                )
-            } else {
-                MainWidgetPreviewBody(
-                    playback = playback,
-                    lyricsState = lyricsState,
-                    activeLineIndex = activeLineIndex,
-                    positionMs = positionMs,
-                    settings = settings,
-                    albumArt = albumArt,
-                    hasNotificationAccess = hasNotificationAccess,
-                    onPrevious = onPrevious,
-                    onPlayPause = onPlayPause,
-                    onNext = onNext,
-                )
-            }
+        if (showMini) {
+            MiniWidgetPreviewBody(
+                playback = playback,
+                lyricsState = lyricsState,
+                activeLineIndex = activeLineIndex,
+                settings = settings,
+                albumArt = albumArt,
+                hasNotificationAccess = hasNotificationAccess,
+                onPlayPause = onPlayPause,
+            )
+        } else {
+            MainWidgetPreviewBody(
+                playback = playback,
+                lyricsState = lyricsState,
+                activeLineIndex = activeLineIndex,
+                positionMs = positionMs,
+                settings = settings,
+                albumArt = albumArt,
+                hasNotificationAccess = hasNotificationAccess,
+                onPrevious = onPrevious,
+                onPlayPause = onPlayPause,
+                onNext = onNext,
+            )
         }
     }
 }
@@ -146,11 +127,13 @@ private fun MainWidgetPreviewBody(
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
 ) {
-    val preset = settings.themePreset
-    val bgColor = Color(preset.backgroundColor).copy(alpha = settings.backgroundOpacity.coerceIn(0.4f, 1f))
-    val primaryColor = Color(preset.primaryTextColor)
-    val mutedColor = Color(preset.mutedTextColor)
-    val accentColor = Color(preset.accentColor)
+    val context = LocalContext.current
+    val resolved = settings.themePreset.resolve(context)
+    val bgColor = Color(resolved.backgroundColor).copy(alpha = settings.backgroundOpacity.coerceIn(0.45f, 1f))
+    val primaryColor = Color(resolved.primaryTextColor)
+    val mutedColor = Color(resolved.mutedTextColor)
+    val accentColor = Color(resolved.accentColor)
+    val onAccentColor = Color(resolved.onAccentColor)
     val textAlign = if (settings.textAlign == WidgetTextAlign.CENTER) TextAlign.Center else TextAlign.Start
     val horizontalAlignment = if (settings.textAlign == WidgetTextAlign.CENTER) {
         Alignment.CenterHorizontally
@@ -163,20 +146,29 @@ private fun MainWidgetPreviewBody(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(24.dp))
+            .clip(RoundedCornerShape(28.dp))
             .background(bgColor)
-            .border(1.dp, primaryColor.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
+            .border(
+                width = 1.dp,
+                color = primaryColor.copy(alpha = if (resolved.isLight) 0.08f else 0.1f),
+                shape = RoundedCornerShape(28.dp),
+            )
             .padding(horizontal = 16.dp, vertical = 14.dp)
             .testTag("main_widget_preview"),
     ) {
-        // Header row
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (settings.showAlbumArt) {
-                WidgetAlbumArt(albumArt = albumArt, sizeDp = 42, cornerDp = 10)
-                Spacer(modifier = Modifier.width(11.dp))
+                WidgetAlbumArt(
+                    albumArt = albumArt,
+                    surfaceColor = Color(resolved.surfaceColor),
+                    iconColor = accentColor,
+                    sizeDp = 42,
+                    cornerDp = 12,
+                )
+                Spacer(modifier = Modifier.width(12.dp))
             }
 
             Column(modifier = Modifier.weight(1f)) {
@@ -187,10 +179,7 @@ private fun MainWidgetPreviewBody(
                         stringResource(R.string.widget_idle_title)
                     },
                     color = primaryColor,
-                    style = MaterialTheme.typography.titleSmall.copy(
-                        fontWeight = FontWeight.Bold,
-                        fontFamily = SpaceGroteskFontFamily,
-                    ),
+                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -198,11 +187,11 @@ private fun MainWidgetPreviewBody(
                     text = when {
                         playback.isPreview -> "${playback.artist} · Preview"
                         playback.hasActiveSession && playback.artist.isNotBlank() -> playback.artist
-                        !hasNotificationAccess -> "Tap to enable access"
+                        !hasNotificationAccess -> "Tap to allow access"
                         else -> "VerseBar"
                     },
                     color = mutedColor,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.5.sp),
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -217,7 +206,7 @@ private fun MainWidgetPreviewBody(
                         Icon(
                             imageVector = Icons.Rounded.SkipPrevious,
                             contentDescription = stringResource(R.string.action_previous),
-                            tint = primaryColor.copy(alpha = 0.9f),
+                            tint = primaryColor,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -227,16 +216,16 @@ private fun MainWidgetPreviewBody(
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(34.dp)
-                                .clip(CircleShape)
-                                .background(accentColor.copy(alpha = 0.2f)),
+                                .size(38.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(accentColor),
                             contentAlignment = Alignment.Center,
                         ) {
                             Icon(
                                 imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                                 contentDescription = stringResource(R.string.action_play_pause),
-                                tint = accentColor,
-                                modifier = Modifier.size(20.dp),
+                                tint = onAccentColor,
+                                modifier = Modifier.size(21.dp),
                             )
                         }
                     }
@@ -247,7 +236,7 @@ private fun MainWidgetPreviewBody(
                         Icon(
                             imageVector = Icons.Rounded.SkipNext,
                             contentDescription = stringResource(R.string.action_next),
-                            tint = primaryColor.copy(alpha = 0.9f),
+                            tint = primaryColor,
                             modifier = Modifier.size(20.dp),
                         )
                     }
@@ -257,20 +246,18 @@ private fun MainWidgetPreviewBody(
 
         Spacer(modifier = Modifier.height(10.dp))
 
-        // Synced lyrics stage
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(vertical = 4.dp),
             horizontalAlignment = horizontalAlignment,
-            verticalArrangement = Arrangement.spacedBy(4.dp),
+            verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
             if (settings.visibleLines >= 5 && !previewLines.prev2.isNullOrBlank()) {
                 Text(
                     text = previewLines.prev2,
-                    color = mutedColor.copy(alpha = 0.5f),
+                    color = mutedColor.copy(alpha = 0.45f),
                     fontSize = (settings.fontScaleSp - 4f).coerceAtLeast(10f).sp,
-                    fontFamily = SpaceGroteskFontFamily,
                     textAlign = textAlign,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -282,7 +269,6 @@ private fun MainWidgetPreviewBody(
                     text = previewLines.prev1,
                     color = mutedColor.copy(alpha = 0.72f),
                     fontSize = (settings.fontScaleSp - 3f).coerceAtLeast(11f).sp,
-                    fontFamily = SpaceGroteskFontFamily,
                     textAlign = textAlign,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -293,10 +279,10 @@ private fun MainWidgetPreviewBody(
             AnimatedContent(
                 targetState = previewLines.current,
                 transitionSpec = {
-                    (fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
-                        slideInVertically { it / 3 }) togetherWith
-                        (fadeOut(spring(stiffness = Spring.StiffnessMediumLow)) +
-                            slideOutVertically { -it / 3 })
+                    (fadeIn(spring(stiffness = Spring.StiffnessMedium)) +
+                        slideInVertically { it / 4 }) togetherWith
+                        (fadeOut(spring(stiffness = Spring.StiffnessMedium)) +
+                            slideOutVertically { -it / 4 })
                 },
                 label = "active_lyric_line",
             ) { currentLine ->
@@ -306,7 +292,6 @@ private fun MainWidgetPreviewBody(
                     fontSize = settings.fontScaleSp.sp,
                     lineHeight = (settings.fontScaleSp + 5f).sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = SpaceGroteskFontFamily,
                     textAlign = textAlign,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -319,7 +304,6 @@ private fun MainWidgetPreviewBody(
                     text = previewLines.next1,
                     color = mutedColor.copy(alpha = 0.72f),
                     fontSize = (settings.fontScaleSp - 3f).coerceAtLeast(11f).sp,
-                    fontFamily = SpaceGroteskFontFamily,
                     textAlign = textAlign,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -329,9 +313,8 @@ private fun MainWidgetPreviewBody(
             if (settings.visibleLines >= 5 && !previewLines.next2.isNullOrBlank()) {
                 Text(
                     text = previewLines.next2,
-                    color = mutedColor.copy(alpha = 0.5f),
+                    color = mutedColor.copy(alpha = 0.45f),
                     fontSize = (settings.fontScaleSp - 4f).coerceAtLeast(10f).sp,
-                    fontFamily = SpaceGroteskFontFamily,
                     textAlign = textAlign,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -349,21 +332,21 @@ private fun MainWidgetPreviewBody(
             }
             val animatedProgress by animateFloatAsState(
                 targetValue = targetProgress,
-                animationSpec = spring(stiffness = Spring.StiffnessLow),
+                animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
                 label = "widget_progress",
             )
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(3.dp)
-                    .clip(RoundedCornerShape(4.dp))
+                    .height(4.dp)
+                    .clip(RoundedCornerShape(6.dp))
                     .background(primaryColor.copy(alpha = 0.14f)),
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth(animatedProgress.coerceAtLeast(0.02f))
-                        .height(3.dp)
-                        .clip(RoundedCornerShape(4.dp))
+                        .height(4.dp)
+                        .clip(RoundedCornerShape(6.dp))
                         .background(accentColor),
                 )
             }
@@ -381,25 +364,37 @@ private fun MiniWidgetPreviewBody(
     hasNotificationAccess: Boolean,
     onPlayPause: () -> Unit,
 ) {
-    val preset = settings.themePreset
-    val bgColor = Color(preset.backgroundColor).copy(alpha = settings.backgroundOpacity.coerceIn(0.4f, 1f))
-    val primaryColor = Color(preset.primaryTextColor)
-    val mutedColor = Color(preset.mutedTextColor)
-    val accentColor = Color(preset.accentColor)
+    val context = LocalContext.current
+    val resolved = settings.themePreset.resolve(context)
+    val bgColor = Color(resolved.backgroundColor).copy(alpha = settings.backgroundOpacity.coerceIn(0.45f, 1f))
+    val primaryColor = Color(resolved.primaryTextColor)
+    val mutedColor = Color(resolved.mutedTextColor)
+    val accentColor = Color(resolved.accentColor)
+    val onAccentColor = Color(resolved.onAccentColor)
     val previewLines = resolvePreviewLines(playback, lyricsState, activeLineIndex, hasNotificationAccess)
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(20.dp))
+            .clip(RoundedCornerShape(24.dp))
             .background(bgColor)
-            .border(1.dp, primaryColor.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
-            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .border(
+                width = 1.dp,
+                color = primaryColor.copy(alpha = if (resolved.isLight) 0.08f else 0.1f),
+                shape = RoundedCornerShape(24.dp),
+            )
+            .padding(horizontal = 12.dp, vertical = 9.dp)
             .testTag("mini_widget_preview"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         if (settings.showAlbumArt) {
-            WidgetAlbumArt(albumArt = albumArt, sizeDp = 38, cornerDp = 9)
+            WidgetAlbumArt(
+                albumArt = albumArt,
+                surfaceColor = Color(resolved.surfaceColor),
+                iconColor = accentColor,
+                sizeDp = 38,
+                cornerDp = 11,
+            )
             Spacer(modifier = Modifier.width(10.dp))
         }
         Column(modifier = Modifier.weight(1f)) {
@@ -413,7 +408,6 @@ private fun MiniWidgetPreviewBody(
                     color = primaryColor,
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
-                    fontFamily = SpaceGroteskFontFamily,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -425,7 +419,7 @@ private fun MiniWidgetPreviewBody(
                     stringResource(R.string.widget_idle_title)
                 },
                 color = mutedColor,
-                fontSize = 11.sp,
+                fontSize = 11.5.sp,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -436,16 +430,16 @@ private fun MiniWidgetPreviewBody(
         ) {
             Box(
                 modifier = Modifier
-                    .size(34.dp)
-                    .clip(CircleShape)
-                    .background(accentColor.copy(alpha = 0.2f)),
+                    .size(36.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(accentColor),
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
                     imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
                     contentDescription = stringResource(R.string.action_play_pause),
-                    tint = accentColor,
-                    modifier = Modifier.size(19.dp),
+                    tint = onAccentColor,
+                    modifier = Modifier.size(20.dp),
                 )
             }
         }
@@ -453,11 +447,19 @@ private fun MiniWidgetPreviewBody(
 }
 
 @Composable
-private fun WidgetAlbumArt(albumArt: Bitmap?, sizeDp: Int, cornerDp: Int) {
+private fun WidgetAlbumArt(
+    albumArt: Bitmap?,
+    surfaceColor: Color,
+    iconColor: Color,
+    sizeDp: Int,
+    cornerDp: Int,
+) {
     Box(
         modifier = Modifier
             .size(sizeDp.dp)
-            .clip(RoundedCornerShape(cornerDp.dp)),
+            .clip(RoundedCornerShape(cornerDp.dp))
+            .background(surfaceColor),
+        contentAlignment = Alignment.Center,
     ) {
         if (albumArt != null) {
             Image(
@@ -467,11 +469,11 @@ private fun WidgetAlbumArt(albumArt: Bitmap?, sizeDp: Int, cornerDp: Int) {
                 modifier = Modifier.fillMaxSize(),
             )
         } else {
-            Image(
-                painter = painterResource(id = R.drawable.img_vinyl_placeholder),
+            Icon(
+                imageVector = Icons.Rounded.MusicNote,
                 contentDescription = null,
-                contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize(),
+                tint = iconColor,
+                modifier = Modifier.size((sizeDp * 0.5f).dp),
             )
         }
     }
@@ -499,9 +501,9 @@ private fun resolvePreviewLines(
             stringResource(R.string.widget_idle_lyric)
         }
         return PreviewLineWindow(
-            prev1 = "Your current song, verse by verse",
+            prev1 = "Synced live from your player",
             current = text,
-            next1 = "Synced automatically from your player",
+            next1 = "Colors adapt to your wallpaper",
         )
     }
 

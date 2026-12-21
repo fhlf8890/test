@@ -21,7 +21,11 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material3.AssistChip
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -31,12 +35,16 @@ import androidx.compose.material3.SingleChoiceSegmentedButtonRow
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -50,6 +58,7 @@ import com.example.data.model.WidgetThemePreset
 import com.example.ui.components.WidgetPreviewCard
 import kotlin.math.roundToInt
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun StyleScreen(
     playback: PlaybackSnapshot,
@@ -66,18 +75,19 @@ fun StyleScreen(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier.fillMaxSize()) {
-        // Pinned live preview at top so every tweak gives instant visual feedback
-        Column(
+        TopAppBar(
+            title = { Text(stringResource(R.string.nav_style)) },
+            colors = TopAppBarDefaults.topAppBarColors(
+                containerColor = MaterialTheme.colorScheme.background,
+            ),
+        )
+
+        // Pinned live preview mirroring Android wallpaper colors
+        Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp),
+                .padding(horizontal = 16.dp, vertical = 4.dp),
         ) {
-            Text(
-                text = stringResource(R.string.nav_style),
-                style = MaterialTheme.typography.displaySmall,
-                color = MaterialTheme.colorScheme.onBackground,
-            )
             WidgetPreviewCard(
                 playback = playback,
                 lyricsState = lyricsState,
@@ -95,18 +105,19 @@ fun StyleScreen(
 
         LazyColumn(
             modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 20.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            // Theme Presets
+            // Color Presets
             item {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
                         text = stringResource(R.string.style_presets_title),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onBackground,
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 4.dp),
                     )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         items(WidgetThemePreset.entries) { preset ->
                             ThemePresetSwatch(
                                 preset = preset,
@@ -120,160 +131,230 @@ fun StyleScreen(
                 }
             }
 
-            // Typography & Layout Card
+            // Sync Timing Group (Android Settings style card)
             item {
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    tonalElevation = 1.dp,
-                ) {
-                    Column(
-                        modifier = Modifier.padding(18.dp),
-                        verticalArrangement = Arrangement.spacedBy(16.dp),
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.style_sync_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
                     ) {
-                        Text(
-                            text = stringResource(R.string.style_typography_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                        )
-
-                        // Lyric Font Size
-                        Column {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
                                 horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
                                 Text(
-                                    text = stringResource(R.string.style_font_size),
-                                    style = MaterialTheme.typography.bodyLarge,
+                                    text = stringResource(R.string.style_sync_offset),
+                                    style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSurface,
                                 )
                                 Text(
-                                    text = "${settings.fontScaleSp.roundToInt()} sp",
+                                    text = formatOffset(settings.syncOffsetMs),
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.primary,
                                 )
                             }
+                            Text(
+                                text = stringResource(R.string.style_sync_desc),
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
                             Slider(
-                                value = settings.fontScaleSp,
+                                value = settings.syncOffsetMs.toFloat(),
                                 onValueChange = { value ->
-                                    onUpdateSettings { it.copy(fontScaleSp = value) }
+                                    val snapped = ((value / 100f).roundToInt() * 100L).coerceIn(-2000L, 2000L)
+                                    onUpdateSettings { it.copy(syncOffsetMs = snapped) }
                                 },
-                                valueRange = 12f..22f,
-                                steps = 9,
-                                modifier = Modifier.testTag("font_size_slider"),
+                                valueRange = -2000f..2000f,
+                                modifier = Modifier.testTag("sync_offset_slider"),
                             )
-                        }
-
-                        // Visible Lines
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = stringResource(R.string.style_visible_lines),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            val options = listOf(1, 3, 5)
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                options.forEachIndexed { idx, count ->
-                                    SegmentedButton(
-                                        selected = settings.visibleLines == count,
-                                        onClick = { onUpdateSettings { it.copy(visibleLines = count) } },
-                                        shape = SegmentedButtonDefaults.itemShape(idx, options.size),
-                                        modifier = Modifier.testTag("lines_option_$count"),
-                                    ) {
-                                        Text("$count ${if (count == 1) "Line" else "Lines"}")
-                                    }
-                                }
-                            }
-                        }
-
-                        // Text Alignment
-                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Text(
-                                text = stringResource(R.string.style_alignment),
-                                style = MaterialTheme.typography.bodyLarge,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                            val alignments = WidgetTextAlign.entries
-                            SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
-                                alignments.forEachIndexed { idx, align ->
-                                    SegmentedButton(
-                                        selected = settings.textAlign == align,
-                                        onClick = { onUpdateSettings { it.copy(textAlign = align) } },
-                                        shape = SegmentedButtonDefaults.itemShape(idx, alignments.size),
-                                        modifier = Modifier.testTag("align_option_${align.id}"),
-                                    ) {
-                                        Text(align.label)
-                                    }
-                                }
-                            }
-                        }
-
-                        // Opacity
-                        Column {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text(
-                                    text = stringResource(R.string.style_opacity),
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = MaterialTheme.colorScheme.onSurface,
+                                AssistChip(
+                                    onClick = {
+                                        onUpdateSettings {
+                                            it.copy(syncOffsetMs = (it.syncOffsetMs - 200L).coerceIn(-2000L, 2000L))
+                                        }
+                                    },
+                                    label = { Text("-0.2s") },
                                 )
-                                Text(
-                                    text = "${(settings.backgroundOpacity * 100).roundToInt()}%",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.primary,
+                                AssistChip(
+                                    onClick = { onUpdateSettings { it.copy(syncOffsetMs = 0L) } },
+                                    label = { Text(stringResource(R.string.action_reset)) },
+                                )
+                                AssistChip(
+                                    onClick = {
+                                        onUpdateSettings {
+                                            it.copy(syncOffsetMs = (it.syncOffsetMs + 200L).coerceIn(-2000L, 2000L))
+                                        }
+                                    },
+                                    label = { Text("+0.2s") },
                                 )
                             }
-                            Slider(
-                                value = settings.backgroundOpacity,
-                                onValueChange = { value ->
-                                    onUpdateSettings { it.copy(backgroundOpacity = value) }
-                                },
-                                valueRange = 0.45f..1f,
-                                modifier = Modifier.testTag("opacity_slider"),
-                            )
                         }
                     }
                 }
             }
 
-            // Display Toggles Card
+            // Appearance Group
             item {
-                Surface(
-                    shape = RoundedCornerShape(22.dp),
-                    color = MaterialTheme.colorScheme.surfaceContainerLow,
-                    tonalElevation = 1.dp,
-                ) {
-                    Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 14.dp)) {
-                        Text(
-                            text = stringResource(R.string.style_layout_title),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.padding(bottom = 6.dp),
-                        )
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.style_appearance_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(18.dp),
+                            verticalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            Column {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.style_font_size),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                    )
+                                    Text(
+                                        text = "${settings.fontScaleSp.roundToInt()} sp",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                Slider(
+                                    value = settings.fontScaleSp,
+                                    onValueChange = { value ->
+                                        onUpdateSettings { it.copy(fontScaleSp = value) }
+                                    },
+                                    valueRange = 12f..22f,
+                                    steps = 9,
+                                    modifier = Modifier.testTag("font_size_slider"),
+                                )
+                            }
 
-                        ToggleRow(
-                            label = stringResource(R.string.style_show_art),
-                            checked = settings.showAlbumArt,
-                            onCheckedChange = { v -> onUpdateSettings { it.copy(showAlbumArt = v) } },
-                            tag = "toggle_album_art",
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        ToggleRow(
-                            label = stringResource(R.string.style_show_progress),
-                            checked = settings.showProgressBar,
-                            onCheckedChange = { v -> onUpdateSettings { it.copy(showProgressBar = v) } },
-                            tag = "toggle_progress_bar",
-                        )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                        ToggleRow(
-                            label = stringResource(R.string.style_show_controls),
-                            checked = settings.showControls,
-                            onCheckedChange = { v -> onUpdateSettings { it.copy(showControls = v) } },
-                            tag = "toggle_controls",
-                        )
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = stringResource(R.string.style_visible_lines),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                val options = listOf(1, 3, 5)
+                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                    options.forEachIndexed { idx, count ->
+                                        SegmentedButton(
+                                            selected = settings.visibleLines == count,
+                                            onClick = { onUpdateSettings { it.copy(visibleLines = count) } },
+                                            shape = SegmentedButtonDefaults.itemShape(idx, options.size),
+                                            modifier = Modifier.testTag("lines_option_$count"),
+                                        ) {
+                                            Text("$count ${if (count == 1) "line" else "lines"}")
+                                        }
+                                    }
+                                }
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = stringResource(R.string.style_alignment),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                val alignments = WidgetTextAlign.entries
+                                SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                    alignments.forEachIndexed { idx, align ->
+                                        SegmentedButton(
+                                            selected = settings.textAlign == align,
+                                            onClick = { onUpdateSettings { it.copy(textAlign = align) } },
+                                            shape = SegmentedButtonDefaults.itemShape(idx, alignments.size),
+                                            modifier = Modifier.testTag("align_option_${align.id}"),
+                                        ) {
+                                            Text(align.label)
+                                        }
+                                    }
+                                }
+                            }
+
+                            Column {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.style_opacity),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                    )
+                                    Text(
+                                        text = "${(settings.backgroundOpacity * 100).roundToInt()}%",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                Slider(
+                                    value = settings.backgroundOpacity,
+                                    onValueChange = { value ->
+                                        onUpdateSettings { it.copy(backgroundOpacity = value) }
+                                    },
+                                    valueRange = 0.45f..1f,
+                                    modifier = Modifier.testTag("opacity_slider"),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Elements Toggles (Native Android Switch with thumb icon)
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.style_layout_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 6.dp)) {
+                            AndroidToggleRow(
+                                label = stringResource(R.string.style_show_art),
+                                checked = settings.showAlbumArt,
+                                onCheckedChange = { v -> onUpdateSettings { it.copy(showAlbumArt = v) } },
+                                tag = "toggle_album_art",
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            AndroidToggleRow(
+                                label = stringResource(R.string.style_show_progress),
+                                checked = settings.showProgressBar,
+                                onCheckedChange = { v -> onUpdateSettings { it.copy(showProgressBar = v) } },
+                                tag = "toggle_progress_bar",
+                            )
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+                            AndroidToggleRow(
+                                label = stringResource(R.string.style_show_controls),
+                                checked = settings.showControls,
+                                onCheckedChange = { v -> onUpdateSettings { it.copy(showControls = v) } },
+                                tag = "toggle_controls",
+                            )
+                        }
                     }
                 }
             }
@@ -283,7 +364,7 @@ fun StyleScreen(
                     text = stringResource(R.string.style_saved_hint),
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+                    modifier = Modifier.padding(horizontal = 6.dp),
                 )
             }
 
@@ -298,9 +379,12 @@ private fun ThemePresetSwatch(
     selected: Boolean,
     onClick: () -> Unit,
 ) {
-    val bg = Color(preset.backgroundColor)
-    val accent = Color(preset.accentColor)
-    val borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline
+    val context = LocalContext.current
+    val resolved = preset.resolve(context)
+    val bg = Color(resolved.backgroundColor)
+    val accent = Color(resolved.accentColor)
+    val onAccent = Color(resolved.onAccentColor)
+    val borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -308,49 +392,56 @@ private fun ThemePresetSwatch(
         modifier = Modifier
             .clip(RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
-            .padding(4.dp)
+            .padding(2.dp)
             .testTag("theme_preset_${preset.id}"),
     ) {
         Box(
             modifier = Modifier
-                .size(width = 78.dp, height = 54.dp)
-                .clip(RoundedCornerShape(16.dp))
+                .size(width = 82.dp, height = 56.dp)
+                .clip(RoundedCornerShape(18.dp))
                 .background(bg)
-                .border(width = if (selected) 2.5.dp else 1.dp, color = borderColor, shape = RoundedCornerShape(16.dp)),
+                .border(
+                    width = if (selected) 2.5.dp else 1.dp,
+                    color = borderColor,
+                    shape = RoundedCornerShape(18.dp),
+                ),
             contentAlignment = Alignment.Center,
         ) {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+            if (selected) {
                 Box(
                     modifier = Modifier
-                        .size(width = 22.dp, height = 6.dp)
+                        .size(26.dp)
+                        .clip(CircleShape)
+                        .background(accent),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Check,
+                        contentDescription = null,
+                        tint = onAccent,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+            } else if (preset.isDynamic) {
+                Icon(
+                    imageVector = Icons.Rounded.AutoAwesome,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(20.dp),
+                )
+            } else {
+                Box(
+                    modifier = Modifier
+                        .size(width = 28.dp, height = 8.dp)
                         .clip(CircleShape)
                         .background(accent),
                 )
-                if (selected) {
-                    Box(
-                        modifier = Modifier
-                            .size(18.dp)
-                            .clip(CircleShape)
-                            .background(accent),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Rounded.Check,
-                            contentDescription = null,
-                            tint = Color(preset.backgroundColor),
-                            modifier = Modifier.size(12.dp),
-                        )
-                    }
-                }
             }
         }
         Text(
             text = preset.label,
             style = MaterialTheme.typography.labelLarge.copy(
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
             ),
             color = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -358,7 +449,7 @@ private fun ThemePresetSwatch(
 }
 
 @Composable
-private fun ToggleRow(
+private fun AndroidToggleRow(
     label: String,
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
@@ -368,7 +459,7 @@ private fun ToggleRow(
         modifier = Modifier
             .fillMaxWidth()
             .clickable { onCheckedChange(!checked) }
-            .padding(vertical = 8.dp),
+            .padding(vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
@@ -380,6 +471,13 @@ private fun ToggleRow(
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,
+            thumbContent = {
+                Icon(
+                    imageVector = if (checked) Icons.Rounded.Check else Icons.Rounded.Close,
+                    contentDescription = null,
+                    modifier = Modifier.size(SwitchDefaults.IconSize),
+                )
+            },
             modifier = Modifier.testTag(tag),
         )
     }

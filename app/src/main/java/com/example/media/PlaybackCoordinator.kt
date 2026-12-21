@@ -73,13 +73,21 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
     private var lastWidgetLineIndex: Int = -999
     private var lastWidgetProgressBucket: Int = -1
     private var previewTrack: TrackLyrics? = null
+    private var lastArtBitmapId: Int = 0
 
     init {
         refreshPermissionState()
         scope.launch {
             preferences.settingsFlow.collectLatest { updated ->
+                val offsetChanged = updated.syncOffsetMs != _settings.value.syncOffsetMs
+                val styleChanged = updated.copy(syncOffsetMs = 0L) != _settings.value.copy(syncOffsetMs = 0L)
                 _settings.value = updated
-                pushWidgetUpdate()
+                if (offsetChanged) {
+                    recomputeAndSyncWidget(forceFull = false, forcePartial = true)
+                }
+                if (styleChanged) {
+                    pushFullWidgetUpdate()
+                }
             }
         }
     }
@@ -89,14 +97,13 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
         val changed = _hasNotificationAccess.value != granted
         _hasNotificationAccess.value = granted
         if (changed) {
-            pushWidgetUpdate()
+            pushFullWidgetUpdate()
         }
     }
 
     fun onActiveControllerChanged(controller: MediaController?) {
         activeController = controller
         if (previewTrack != null && controller?.playbackState?.state == PlaybackState.STATE_PLAYING) {
-            // Real music started playing — hand control back from Preview Mode seamlessly
             previewTrack = null
         }
         if (previewTrack != null) return
@@ -104,12 +111,13 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
         if (controller == null) {
             _playback.value = PlaybackSnapshot(hasActiveSession = false)
             _albumArt.value = null
+            lastArtBitmapId = 0
             _lyricsState.value = LyricsLoadState.Idle
             _activeLineIndex.value = -1
             _currentPositionMs.value = 0L
             lastFetchedKey = ""
             stopTicker()
-            pushWidgetUpdate()
+            pushFullWidgetUpdate()
             return
         }
         updateFromMetadataAndState(controller.metadata, controller.playbackState, controller.packageName)
@@ -149,6 +157,7 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
             ?: metadata?.getBitmap(MediaMetadata.METADATA_KEY_DISPLAY_ICON)
 
         val isPlaying = state?.state == PlaybackState.STATE_PLAYING
+        val prevSnapshot = _playback.value
         val position = state?.position?.coerceAtLeast(0L) ?: 0L
         val updatedAt = state?.lastPositionUpdateTime?.takeIf { it > 0L } ?: SystemClock.elapsedRealtime()
         val speed = state?.playbackSpeed?.takeIf { it > 0f } ?: 1f
@@ -156,11 +165,12 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
         if (title.isBlank() && artist.isBlank()) {
             _playback.value = PlaybackSnapshot(hasActiveSession = false, packageName = packageName)
             _albumArt.value = null
+            lastArtBitmapId = 0
             _lyricsState.value = LyricsLoadState.Idle
             _activeLineIndex.value = -1
             _currentPositionMs.value = 0L
             stopTicker()
-            pushWidgetUpdate()
+            pushFullWidgetUpdate()
             return
         }
 
@@ -178,33 +188,48 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
             playbackSpeed = speed,
         )
         _playback.value = snapshot
-        _currentPositionMs.value = snapshot.estimatedPositionMs(SystemClock.elapsedRealtime())
+        _currentPositionMs.value = snapshot.estimatedPositionMs(
+            SystemClock.elapsedRealtime(),
+            offsetMs = _settings.value.syncOffsetMs,
+        )
+
+        var artChanged = false
+        val trackKey = LrcParser.buildTrackKey(LrcParser.cleanTrackTitle(title), artist)
+        val trackChanged = trackKey != lastFetchedKey
 
         if (rawArt != null) {
-            _albumArt.value = createSafeRoundedBitmap(rawArt, 192, 22f)
-        } else {
-            val prevKey = lastFetchedKey
-            val newKey = LrcParser.buildTrackKey(LrcParser.cleanTrackTitle(title), artist)
-            if (prevKey != newKey) {
-                _albumArt.value = null
+            val hash = rawArt.generationId
+            if (trackChanged || hash != lastArtBitmapId) {
+                // Keep widget bitmap compact (128x128) so Binder IPC stays ultra-fast
+                _albumArt.value = createSafeRoundedBitmap(rawArt, 128, 18f)
+                lastArtBitmapId = hash
+                artChanged = true
             }
+        } else if (trackChanged && _albumArt.value != null) {
+            _albumArt.value = null
+            lastArtBitmapId = 0
+            artChanged = true
         }
 
-        val trackKey = LrcParser.buildTrackKey(LrcParser.cleanTrackTitle(title), artist)
-        if (trackKey != lastFetchedKey) {
+        val playStateChanged = prevSnapshot.isPlaying != isPlaying
+        if (trackChanged) {
             lastFetchedKey = trackKey
             lastWidgetLineIndex = -999
             fetchLyrics(title, artist, album, duration, forceRefresh = false)
+            pushFullWidgetUpdate()
+        } else if (artChanged || playStateChanged) {
+            recomputeActiveLineOnly()
+            pushFullWidgetUpdate()
         } else {
-            recomputeActiveLine(pushIfChanged = false)
+            // Position jump / seek event — push lightweight partial update immediately
+            recomputeAndSyncWidget(forceFull = false, forcePartial = true)
         }
 
         if (isPlaying) {
-            startTicker()
+            restartPrecisionTicker()
         } else {
             stopTicker()
         }
-        pushWidgetUpdate()
     }
 
     fun retryCurrentLyrics() {
@@ -224,19 +249,21 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
         fetchJob?.cancel()
         _lyricsState.value = LyricsLoadState.Loading(title, artist)
         _activeLineIndex.value = -1
-        pushWidgetUpdate()
+        pushPartialWidgetUpdate()
 
         fetchJob = scope.launch {
             when (val result = repository.getLyricsForTrack(title, artist, album, durationMs, forceRefresh)) {
                 is LyricsFetchResult.Success -> {
                     _lyricsState.value = LyricsLoadState.Ready(result.lyrics)
-                    recomputeActiveLine(pushIfChanged = false)
-                    pushWidgetUpdate()
+                    recomputeAndSyncWidget(forceFull = true, forcePartial = false)
+                    if (_playback.value.isPlaying) {
+                        restartPrecisionTicker()
+                    }
                 }
                 is LyricsFetchResult.NotFound -> {
                     _lyricsState.value = LyricsLoadState.NotFound(title, artist, result.message)
                     _activeLineIndex.value = -1
-                    pushWidgetUpdate()
+                    pushPartialWidgetUpdate()
                 }
             }
         }
@@ -264,12 +291,13 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
             playbackSpeed = 1f,
         )
         _albumArt.value = null
+        lastArtBitmapId = 0
         _lyricsState.value = LyricsLoadState.Ready(track)
         _currentPositionMs.value = 0L
         _activeLineIndex.value = if (track.lines.isNotEmpty()) 0 else -1
         lastWidgetLineIndex = -999
-        startTicker()
-        pushWidgetUpdate()
+        pushFullWidgetUpdate()
+        restartPrecisionTicker()
     }
 
     fun stopPreview() {
@@ -284,32 +312,41 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
             _currentPositionMs.value = 0L
             lastFetchedKey = ""
             stopTicker()
-            pushWidgetUpdate()
+            pushFullWidgetUpdate()
         }
     }
 
     fun togglePlayPause() {
         val current = _playback.value
+        val now = SystemClock.elapsedRealtime()
         if (current.isPreview) {
-            val now = SystemClock.elapsedRealtime()
-            val pos = current.estimatedPositionMs(now)
+            val pos = current.estimatedPositionMs(now, offsetMs = 0L)
             val willPlay = !current.isPlaying
             _playback.value = current.copy(
                 positionMs = pos,
                 isPlaying = willPlay,
                 updatedAtElapsedMs = now,
             )
-            if (willPlay) startTicker() else stopTicker()
-            pushWidgetUpdate()
+            if (willPlay) restartPrecisionTicker() else stopTicker()
+            pushFullWidgetUpdate()
             return
         }
 
         val controls = activeController?.transportControls ?: return
-        if (current.isPlaying) {
-            controls.pause()
-        } else {
+        val willPlay = !current.isPlaying
+        if (willPlay) {
             controls.play()
+        } else {
+            controls.pause()
         }
+        // Optimistic instant visual feedback on widget & UI
+        _playback.value = current.copy(
+            positionMs = current.estimatedPositionMs(now, offsetMs = 0L),
+            isPlaying = willPlay,
+            updatedAtElapsedMs = now,
+        )
+        if (willPlay) restartPrecisionTicker() else stopTicker()
+        pushFullWidgetUpdate()
     }
 
     fun skipNext() {
@@ -338,19 +375,24 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
 
     fun seekTo(positionMs: Long) {
         val current = _playback.value
-        val clamped = if (current.durationMs > 0L) positionMs.coerceIn(0L, current.durationMs) else positionMs.coerceAtLeast(0L)
+        val clamped = if (current.durationMs > 0L) {
+            positionMs.coerceIn(0L, current.durationMs)
+        } else {
+            positionMs.coerceAtLeast(0L)
+        }
+        val now = SystemClock.elapsedRealtime()
         if (current.isPreview) {
-            _playback.value = current.copy(
-                positionMs = clamped,
-                updatedAtElapsedMs = SystemClock.elapsedRealtime(),
-            )
+            _playback.value = current.copy(positionMs = clamped, updatedAtElapsedMs = now)
             _currentPositionMs.value = clamped
-            recomputeActiveLine(pushIfChanged = true)
+            recomputeAndSyncWidget(forceFull = false, forcePartial = true)
+            restartPrecisionTicker()
             return
         }
         activeController?.transportControls?.seekTo(clamped)
+        _playback.value = current.copy(positionMs = clamped, updatedAtElapsedMs = now)
         _currentPositionMs.value = clamped
-        recomputeActiveLine(pushIfChanged = true)
+        recomputeAndSyncWidget(forceFull = false, forcePartial = true)
+        if (current.isPlaying) restartPrecisionTicker()
     }
 
     fun updateSettings(transform: (WidgetSettings) -> WidgetSettings) {
@@ -359,14 +401,15 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
         }
     }
 
-    fun pushWidgetUpdate() {
+    fun pushWidgetUpdate() = pushFullWidgetUpdate()
+
+    private fun pushFullWidgetUpdate() {
         val snapshot = _playback.value
         val state = _lyricsState.value
         val pos = _currentPositionMs.value
         val duration = snapshot.durationMs
-        val progressBucket = if (duration > 0L) ((pos * 100L) / duration).toInt().coerceIn(0, 100) else 0
         lastWidgetLineIndex = _activeLineIndex.value
-        lastWidgetProgressBucket = progressBucket
+        lastWidgetProgressBucket = if (duration > 0L) ((pos * 100L) / duration).toInt().coerceIn(0, 100) else 0
 
         LyricsWidgetRenderer.updateAllWidgets(
             context = appContext,
@@ -380,24 +423,74 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
         )
     }
 
-    private fun startTicker() {
-        if (tickerJob?.isActive == true) return
+    /**
+     * Lightweight delta update for lyric line switches and progress bar steps.
+     * Skips re-sending the album art Bitmap over Binder IPC so home-screen launchers
+     * render the new line with near-zero delay!
+     */
+    private fun pushPartialWidgetUpdate() {
+        val snapshot = _playback.value
+        val state = _lyricsState.value
+        val pos = _currentPositionMs.value
+        val duration = snapshot.durationMs
+        lastWidgetLineIndex = _activeLineIndex.value
+        lastWidgetProgressBucket = if (duration > 0L) ((pos * 100L) / duration).toInt().coerceIn(0, 100) else 0
+
+        LyricsWidgetRenderer.partiallyUpdateLyrics(
+            context = appContext,
+            playback = snapshot,
+            lyricsState = state,
+            activeLineIndex = _activeLineIndex.value,
+            positionMs = pos,
+            settings = _settings.value,
+            hasNotificationAccess = _hasNotificationAccess.value,
+        )
+    }
+
+    /**
+     * Precision event-scheduled ticker:
+     * Instead of blindly polling every 400ms (which causes noticeable lyric lag),
+     * wakes up right at the exact millisecond the NEXT lyric line starts!
+     * Progress ticks occur smoothly every ~1000ms without re-sending bitmaps.
+     */
+    private fun restartPrecisionTicker() {
+        tickerJob?.cancel()
         tickerJob = scope.launch {
             while (isActive) {
                 val snap = _playback.value
                 if (!snap.isPlaying) break
+
                 val now = SystemClock.elapsedRealtime()
-                var pos = snap.estimatedPositionMs(now)
-                if (snap.isPreview && snap.durationMs > 0L && pos >= snap.durationMs) {
-                    // Loop preview smoothly so the widget stays lively while testing
+                val offset = _settings.value.syncOffsetMs
+                var pos = snap.estimatedPositionMs(now, offsetMs = offset)
+
+                if (snap.isPreview && snap.durationMs > 0L && snap.estimatedPositionMs(now, 0L) >= snap.durationMs) {
                     _playback.value = snap.copy(positionMs = 0L, updatedAtElapsedMs = now)
                     pos = 0L
                 }
+
                 _currentPositionMs.value = pos
-                recomputeActiveLine(pushIfChanged = true)
-                delay(400L)
+                recomputeAndSyncWidget(forceFull = false, forcePartial = false)
+
+                val waitMs = computeDelayToNextEventMs(pos, snap.playbackSpeed)
+                delay(waitMs)
             }
         }
+    }
+
+    private fun computeDelayToNextEventMs(currentAdjustedPosMs: Long, speed: Float): Long {
+        val safeSpeed = speed.coerceAtLeast(0.25f)
+        val ready = _lyricsState.value as? LyricsLoadState.Ready
+        val maxIdleTickMs = 1000L
+        if (ready == null || !ready.lyrics.isSynced || ready.lyrics.lines.isEmpty()) {
+            return maxIdleTickMs
+        }
+        val lines = ready.lyrics.lines
+        val currentIdx = LrcParser.findActiveLineIndex(lines, currentAdjustedPosMs)
+        val nextLine = lines.getOrNull(currentIdx + 1) ?: return maxIdleTickMs
+        val deltaTrackMs = (nextLine.timestampMs - currentAdjustedPosMs).coerceAtLeast(16L)
+        val realWaitMs = (deltaTrackMs / safeSpeed).toLong() + 12L
+        return realWaitMs.coerceIn(24L, maxIdleTickMs)
     }
 
     private fun stopTicker() {
@@ -405,25 +498,43 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
         tickerJob = null
     }
 
-    private fun recomputeActiveLine(pushIfChanged: Boolean) {
+    private fun recomputeActiveLineOnly() {
         val ready = _lyricsState.value as? LyricsLoadState.Ready ?: return
         if (!ready.lyrics.isSynced) {
-            if (_activeLineIndex.value != 0 && ready.lyrics.lines.isNotEmpty()) {
-                _activeLineIndex.value = 0
-                if (pushIfChanged) pushWidgetUpdate()
-            }
+            _activeLineIndex.value = if (ready.lyrics.lines.isNotEmpty()) 0 else -1
             return
         }
-        val idx = LrcParser.findActiveLineIndex(ready.lyrics.lines, _currentPositionMs.value)
-        val lineChanged = idx != _activeLineIndex.value
-        _activeLineIndex.value = idx
+        val pos = _playback.value.estimatedPositionMs(
+            SystemClock.elapsedRealtime(),
+            offsetMs = _settings.value.syncOffsetMs,
+        )
+        _currentPositionMs.value = pos
+        _activeLineIndex.value = LrcParser.findActiveLineIndex(ready.lyrics.lines, pos)
+    }
+
+    private fun recomputeAndSyncWidget(forceFull: Boolean, forcePartial: Boolean) {
+        val pos = _playback.value.estimatedPositionMs(
+            SystemClock.elapsedRealtime(),
+            offsetMs = _settings.value.syncOffsetMs,
+        )
+        _currentPositionMs.value = pos
+
+        val ready = _lyricsState.value as? LyricsLoadState.Ready
+        val newIdx = when {
+            ready == null -> -1
+            !ready.lyrics.isSynced -> if (ready.lyrics.lines.isNotEmpty()) 0 else -1
+            else -> LrcParser.findActiveLineIndex(ready.lyrics.lines, pos)
+        }
+        val lineChanged = newIdx != _activeLineIndex.value || newIdx != lastWidgetLineIndex
+        _activeLineIndex.value = newIdx
 
         val duration = _playback.value.durationMs
-        val progressBucket = if (duration > 0L) ((_currentPositionMs.value * 100L) / duration).toInt().coerceIn(0, 100) else 0
-        val progressStepped = kotlin.math.abs(progressBucket - lastWidgetProgressBucket) >= 3
+        val progressBucket = if (duration > 0L) ((pos * 100L) / duration).toInt().coerceIn(0, 100) else 0
+        val progressStepped = kotlin.math.abs(progressBucket - lastWidgetProgressBucket) >= 2
 
-        if (pushIfChanged && (lineChanged || idx != lastWidgetLineIndex || progressStepped)) {
-            pushWidgetUpdate()
+        when {
+            forceFull -> pushFullWidgetUpdate()
+            forcePartial || lineChanged || progressStepped -> pushPartialWidgetUpdate()
         }
     }
 

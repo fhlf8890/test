@@ -22,12 +22,12 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.LibraryMusic
-import androidx.compose.material.icons.outlined.Palette
-import androidx.compose.material.icons.outlined.Widgets
-import androidx.compose.material.icons.rounded.LibraryMusic
-import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material.icons.outlined.MusicNote
+import androidx.compose.material.icons.outlined.Search
+import androidx.compose.material.icons.outlined.Tune
+import androidx.compose.material.icons.rounded.MusicNote
+import androidx.compose.material.icons.rounded.Search
+import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -71,9 +71,9 @@ enum class VerseBarTab(
     val selectedIcon: ImageVector,
     val unselectedIcon: ImageVector,
 ) {
-    STUDIO("studio", R.string.nav_studio, Icons.Rounded.Widgets, Icons.Outlined.Widgets),
-    STYLE("style", R.string.nav_style, Icons.Rounded.Palette, Icons.Outlined.Palette),
-    LIBRARY("library", R.string.nav_library, Icons.Rounded.LibraryMusic, Icons.Outlined.LibraryMusic),
+    PLAYING("playing", R.string.nav_studio, Icons.Rounded.MusicNote, Icons.Outlined.MusicNote),
+    CUSTOMIZE("customize", R.string.nav_style, Icons.Rounded.Tune, Icons.Outlined.Tune),
+    SEARCH("search", R.string.nav_library, Icons.Rounded.Search, Icons.Outlined.Search),
 }
 
 class MainActivity : ComponentActivity() {
@@ -132,14 +132,13 @@ private fun VerseBarApp(
     val searchState by viewModel.searchState.collectAsStateWithLifecycle()
     val readerTrack by viewModel.readerTrack.collectAsStateWithLifecycle()
 
-    var currentTab by rememberSaveable { mutableStateOf(VerseBarTab.STUDIO) }
+    var currentTab by rememberSaveable { mutableStateOf(VerseBarTab.PLAYING) }
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
 
     val pinRequestedMsg = stringResource(R.string.pin_widget_requested)
     val pinUnsupportedMsg = stringResource(R.string.pin_widget_unsupported)
 
-    // Re-check Notification Listener status every time user returns from Settings
     val lifecycleOwner = LocalLifecycleOwner.current
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
@@ -170,7 +169,7 @@ private fun VerseBarApp(
                 if (!useRail) {
                     NavigationBar(
                         windowInsets = WindowInsets.navigationBars,
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
                     ) {
                         VerseBarTab.entries.forEach { tab ->
                             val selected = currentTab == tab
@@ -198,7 +197,7 @@ private fun VerseBarApp(
             ) {
                 if (useRail) {
                     NavigationRail(
-                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainer,
                         modifier = Modifier
                             .fillMaxHeight()
                             .windowInsetsPadding(WindowInsets.navigationBars),
@@ -227,7 +226,7 @@ private fun VerseBarApp(
                 ) {
                     val contentModifier = Modifier.widthIn(max = 640.dp)
                     when (currentTab) {
-                        VerseBarTab.STUDIO -> StudioScreen(
+                        VerseBarTab.PLAYING -> StudioScreen(
                             playback = playback,
                             lyricsState = lyricsState,
                             activeLineIndex = activeLineIndex,
@@ -245,10 +244,11 @@ private fun VerseBarApp(
                             onNext = { viewModel.skipNext() },
                             onSeekTo = { viewModel.seekTo(it) },
                             onRetryLyrics = { viewModel.retryLyrics() },
+                            onUpdateSettings = { viewModel.updateSettings(it) },
                             modifier = contentModifier,
                         )
 
-                        VerseBarTab.STYLE -> StyleScreen(
+                        VerseBarTab.CUSTOMIZE -> StyleScreen(
                             playback = playback,
                             lyricsState = lyricsState,
                             activeLineIndex = activeLineIndex,
@@ -263,7 +263,7 @@ private fun VerseBarApp(
                             modifier = contentModifier,
                         )
 
-                        VerseBarTab.LIBRARY -> LibraryScreen(
+                        VerseBarTab.SEARCH -> LibraryScreen(
                             searchQuery = searchQuery,
                             searchState = searchState,
                             cachedLibrary = cachedLibrary,
@@ -275,7 +275,7 @@ private fun VerseBarApp(
                             onCloseReader = { viewModel.closeReader() },
                             onPreviewOnWidget = { track ->
                                 viewModel.previewTrackOnWidget(track)
-                                currentTab = VerseBarTab.STUDIO
+                                currentTab = VerseBarTab.PLAYING
                             },
                             onDeleteCached = { viewModel.deleteCachedTrack(it) },
                             modifier = contentModifier,
