@@ -94,4 +94,6 @@
     <string name="style_karaoke_direction">Sweep direction</string>
     <string name="style_lock_text_size">Keep text size fixed</string>
     <string name="style_lock_text_size_desc">Won\'t shrink lyrics on smaller widgets like 2×2 or 4×1; adjusts layout to fit instead.</string>
+    <string name="style_title_size">Title size</string>
+    <string name="style_artist_size">Artist size</string>
 </resources>

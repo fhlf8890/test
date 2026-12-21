@@ -342,7 +342,10 @@ private fun MainWidgetPreviewBody(
                     Text(
                         text = if (playback.hasActiveSession && playback.title.isNotBlank()) playback.title else stringResource(R.string.widget_idle_title),
                         color = primaryColor,
-                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        style = MaterialTheme.typography.titleSmall.copy(
+                            fontSize = settings.titleSizeSp.sp,
+                            fontWeight = FontWeight.SemiBold,
+                        ),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -354,7 +357,7 @@ private fun MainWidgetPreviewBody(
                             else -> "VerseBar"
                         },
                         color = mutedColor,
-                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = settings.artistSizeSp.sp),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -489,7 +492,10 @@ private fun StageWidgetPreviewBody(
                 Text(
                     text = if (playback.hasActiveSession && playback.title.isNotBlank()) playback.title else stringResource(R.string.widget_idle_title),
                     color = primaryColor,
-                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
+                    style = MaterialTheme.typography.titleMedium.copy(
+                        fontSize = settings.titleSizeSp.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -501,7 +507,7 @@ private fun StageWidgetPreviewBody(
                         else -> "VerseBar Stage"
                     },
                     color = mutedColor,
-                    style = MaterialTheme.typography.bodyMedium,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = settings.artistSizeSp.sp),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -664,7 +670,7 @@ private fun MiniWidgetPreviewBody(
                         listOf(playback.title, playback.artist).filter { it.isNotBlank() }.joinToString(" · ")
                     } else stringResource(R.string.widget_idle_title),
                     color = mutedColor,
-                    fontSize = 11.5.sp,
+                    fontSize = settings.artistSizeSp.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )

@@ -279,6 +279,8 @@ data class WidgetSettings(
     val karaokeSweepEnabled: Boolean = true,
     val karaokeDirection: KaraokeDirection = KaraokeDirection.LTR,
     val lockTextSize: Boolean = true,
+    val titleSizeSp: Float = 14f,
+    val artistSizeSp: Float = 11.5f,
     val freeWidthCells: Int = 2,
     val freeHeightCells: Int = 2,
 )

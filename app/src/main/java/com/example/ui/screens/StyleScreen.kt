@@ -301,6 +301,58 @@ fun StyleScreen(
                                 tag = "toggle_lock_text_size",
                             )
 
+                            Column {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.style_title_size),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                    )
+                                    Text(
+                                        text = "${settings.titleSizeSp.roundToInt()} sp",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                Slider(
+                                    value = settings.titleSizeSp,
+                                    onValueChange = { value ->
+                                        onUpdateSettings { it.copy(titleSizeSp = value) }
+                                    },
+                                    valueRange = 11f..22f,
+                                    steps = 10,
+                                    modifier = Modifier.testTag("title_size_slider"),
+                                )
+                            }
+
+                            Column {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.style_artist_size),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                    )
+                                    Text(
+                                        text = "${settings.artistSizeSp.roundToInt()} sp",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.primary,
+                                    )
+                                }
+                                Slider(
+                                    value = settings.artistSizeSp,
+                                    onValueChange = { value ->
+                                        onUpdateSettings { it.copy(artistSizeSp = value) }
+                                    },
+                                    valueRange = 9f..18f,
+                                    steps = 8,
+                                    modifier = Modifier.testTag("artist_size_slider"),
+                                )
+                            }
+
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
                                     text = stringResource(R.string.style_visible_lines),

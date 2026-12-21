@@ -224,9 +224,20 @@ object LyricsWidgetRenderer {
 
         // 4x4 Stage
         manager.getAppWidgetIds(ComponentName(context, StageLyricsWidgetProvider::class.java)).forEach { appWidgetId ->
+            val options = manager.getAppWidgetOptions(appWidgetId)
+            val widthDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 280) ?: 280
+            val heightDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 280)
+                ?.takeIf { it > 0 }
+                ?: (options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 280) ?: 280)
             val stageCurrentSize = (currentSize + 4f).coerceIn(16f, 26f)
             val stageNearSize = (stageCurrentSize - 4f).coerceAtLeast(12f)
             val stageFarSize = (stageCurrentSize - 6f).coerceAtLeast(11f)
+            val availH = (heightDp - (if (settings.showControls) 168 else 112)).coerceAtLeast(120)
+            val stageLines = when {
+                availH >= 240 -> 9
+                availH >= 180 -> 7
+                else -> 5
+            }
             val partial = RemoteViews(context.packageName, R.layout.widget_lyrics_stage)
             applyMultiLineLyrics(
                 context, partial,
@@ -238,7 +249,7 @@ object LyricsWidgetRenderer {
                 next1Id = R.id.stage_lyric_next1,
                 next2Id = R.id.stage_lyric_next2,
                 window = window,
-                effectiveVisibleLines = 5,
+                effectiveVisibleLines = stageLines,
                 fontOption = settings.fontOption,
                 currentSize = stageCurrentSize,
                 nearSize = stageNearSize,
@@ -248,6 +259,8 @@ object LyricsWidgetRenderer {
                 colors = colors,
                 sweepProgress = sweepProgress,
                 sweepDirection = settings.karaokeDirection,
+                targetWidthDp = (widthDp - 36).coerceIn(220, 360).toFloat(),
+                targetHeightDp = availH.toFloat(),
             )
             if (settings.showProgressBar && playback.hasActiveSession && playback.durationMs > 0L) {
                 partial.setProgressBar(R.id.stage_progress, 100, progress, false)
@@ -286,7 +299,8 @@ object LyricsWidgetRenderer {
                 colors = colors,
                 sweepProgress = sweepProgress,
                 sweepDirection = settings.karaokeDirection,
-                targetWidthDp = (widthDp - 36).coerceIn(130, 260).toFloat(),
+                targetWidthDp = (widthDp - 28).coerceIn(140, 360).toFloat(),
+                targetHeightDp = spec.lyricsHeightDp.toFloat(),
             )
             if (spec.showProgress && settings.showProgressBar && playback.hasActiveSession && playback.durationMs > 0L) {
                 partial.setProgressBar(R.id.free_progress, 100, progress, false)
@@ -324,6 +338,8 @@ object LyricsWidgetRenderer {
         views.setTextViewText(R.id.widget_artist, resolveSubtitle(playback, hasNotificationAccess))
         views.setTextColor(R.id.widget_title, colors.primaryTextColor)
         views.setTextColor(R.id.widget_artist, colors.mutedTextColor)
+        views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, settings.titleSizeSp.coerceIn(11f, 22f))
+        views.setTextViewTextSize(R.id.widget_artist, TypedValue.COMPLEX_UNIT_SP, settings.artistSizeSp.coerceIn(9f, 18f))
 
         if (settings.showControls) {
             views.setViewVisibility(R.id.widget_controls_container, View.VISIBLE)
@@ -413,6 +429,7 @@ object LyricsWidgetRenderer {
         views.setViewVisibility(R.id.mini_track_meta, if (miniHideMeta) View.GONE else View.VISIBLE)
         views.setTextViewText(R.id.mini_track_meta, meta)
         views.setTextColor(R.id.mini_track_meta, colors.mutedTextColor)
+        views.setTextViewTextSize(R.id.mini_track_meta, TypedValue.COMPLEX_UNIT_SP, settings.artistSizeSp.coerceIn(9f, 18f))
 
         views.setImageViewResource(R.id.mini_btn_play_pause, if (playback.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play)
         views.setInt(R.id.mini_play_bg, "setColorFilter", colors.accentColor)
@@ -478,6 +495,22 @@ object LyricsWidgetRenderer {
         views.setTextViewText(R.id.stage_artist, resolveSubtitle(playback, hasNotificationAccess))
         views.setTextColor(R.id.stage_title, colors.primaryTextColor)
         views.setTextColor(R.id.stage_artist, colors.mutedTextColor)
+        views.setTextViewTextSize(R.id.stage_title, TypedValue.COMPLEX_UNIT_SP, settings.titleSizeSp.coerceIn(11f, 22f))
+        views.setTextViewTextSize(R.id.stage_artist, TypedValue.COMPLEX_UNIT_SP, settings.artistSizeSp.coerceIn(9f, 18f))
+
+        val manager = AppWidgetManager.getInstance(context)
+        val stageOptions = manager.getAppWidgetIds(ComponentName(context, StageLyricsWidgetProvider::class.java))
+            .firstOrNull()?.let { manager.getAppWidgetOptions(it) }
+        val widthDp = stageOptions?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 280) ?: 280
+        val heightDp = stageOptions?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 280)
+            ?.takeIf { it > 0 }
+            ?: (stageOptions?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 280) ?: 280)
+        val availH = (heightDp - (if (settings.showControls) 168 else 112)).coerceAtLeast(120)
+        val stageLines = when {
+            availH >= 240 -> 9
+            availH >= 180 -> 7
+            else -> 5
+        }
 
         val window = resolveLyricWindow(context, playback, lyricsState, activeLineIndex, hasNotificationAccess)
         val gravity = if (settings.textAlign == WidgetTextAlign.CENTER) Gravity.CENTER_HORIZONTAL else Gravity.START
@@ -493,7 +526,7 @@ object LyricsWidgetRenderer {
             next1Id = R.id.stage_lyric_next1,
             next2Id = R.id.stage_lyric_next2,
             window = window,
-            effectiveVisibleLines = 5,
+            effectiveVisibleLines = stageLines,
             fontOption = settings.fontOption,
             currentSize = stageCurrentSize,
             nearSize = (stageCurrentSize - 4f).coerceAtLeast(12f),
@@ -503,6 +536,8 @@ object LyricsWidgetRenderer {
             colors = colors,
             sweepProgress = sweepProgress,
             sweepDirection = settings.karaokeDirection,
+            targetWidthDp = (widthDp - 36).coerceIn(220, 360).toFloat(),
+            targetHeightDp = availH.toFloat(),
         )
 
         if (settings.showProgressBar && playback.hasActiveSession && playback.durationMs > 0L) {
@@ -546,6 +581,7 @@ object LyricsWidgetRenderer {
         val showTimestamps: Boolean,
         val visibleLines: Int,
         val currentSizeSp: Float,
+        val lyricsHeightDp: Int,
     )
 
     private fun computeFreeLayoutSpec(
@@ -567,13 +603,16 @@ object LyricsWidgetRenderer {
                 showTimestamps = false,
                 visibleLines = 1,
                 currentSizeSp = if (settings.lockTextSize) baseSize else (baseSize - 2f).coerceIn(12f, 16f),
+                lyricsHeightDp = (heightDp - 16).coerceAtLeast(32),
             )
             // Medium compact card (e.g., 2x2, 3x2, 4x2)
             heightDp < 165 -> {
                 val showHeader = if (largeFixed) widthDp >= 195 && heightDp >= 135 else true
                 val showArt = if (largeFixed) settings.showAlbumArt && widthDp >= 195 else settings.showAlbumArt && widthDp >= 165
+                val availH = (heightDp - (if (showHeader) 58 else 20) - (if (settings.showProgressBar) 14 else 0)).coerceAtLeast(48)
                 val visibleLines = when {
                     largeFixed && (widthDp < 210 || heightDp < 150) -> 1
+                    heightDp >= 145 -> maxOf(settings.visibleLines, 3).coerceAtMost(5)
                     heightDp >= 125 -> minOf(settings.visibleLines, 3)
                     else -> 1
                 }
@@ -587,32 +626,51 @@ object LyricsWidgetRenderer {
                     showTimestamps = false,
                     visibleLines = visibleLines,
                     currentSizeSp = if (settings.lockTextSize) baseSize else baseSize.coerceIn(13f, 20f),
+                    lyricsHeightDp = availH,
                 )
             }
             // Tall / roomy card (e.g., 3x3, 4x3)
-            heightDp < 250 -> FreeLayoutSpec(
-                showHeader = true,
-                showArt = settings.showAlbumArt && widthDp >= 160,
-                showPillPlay = false,
-                showHeaderPlay = false,
-                showBottomControls = settings.showControls,
-                showProgress = settings.showProgressBar,
-                showTimestamps = settings.showProgressBar && widthDp >= 170,
-                visibleLines = if (largeFixed && widthDp < 190) minOf(settings.visibleLines, 3) else if (settings.visibleLines >= 5) 5 else 3,
-                currentSizeSp = if (settings.lockTextSize) (baseSize + 2f).coerceAtMost(24f) else (baseSize + 2f).coerceIn(15f, 24f),
-            )
-            // Giant full-stage poster (e.g., 4x4, 4x5, 5x5)
-            else -> FreeLayoutSpec(
-                showHeader = true,
-                showArt = settings.showAlbumArt,
-                showPillPlay = false,
-                showHeaderPlay = false,
-                showBottomControls = settings.showControls,
-                showProgress = settings.showProgressBar,
-                showTimestamps = settings.showProgressBar,
-                visibleLines = 5,
-                currentSizeSp = (baseSize + 5f).coerceIn(18f, 28f),
-            )
+            heightDp < 250 -> {
+                val availH = (heightDp - 66 - (if (settings.showControls) 56 else 0) - (if (settings.showProgressBar) 26 else 0)).coerceAtLeast(96)
+                val lines = when {
+                    availH >= 150 -> 7
+                    availH >= 110 -> 5
+                    else -> 3
+                }
+                FreeLayoutSpec(
+                    showHeader = true,
+                    showArt = settings.showAlbumArt && widthDp >= 160,
+                    showPillPlay = false,
+                    showHeaderPlay = false,
+                    showBottomControls = settings.showControls,
+                    showProgress = settings.showProgressBar,
+                    showTimestamps = settings.showProgressBar && widthDp >= 170,
+                    visibleLines = if (largeFixed && widthDp < 190) minOf(lines, 5) else lines,
+                    currentSizeSp = if (settings.lockTextSize) (baseSize + 2f).coerceAtMost(24f) else (baseSize + 2f).coerceIn(15f, 24f),
+                    lyricsHeightDp = availH,
+                )
+            }
+            // Giant full-stage poster (e.g., 4x4, 4x5, 5x5) — fills cleanly with up to 9 lines!
+            else -> {
+                val availH = (heightDp - 70 - (if (settings.showControls) 58 else 0) - (if (settings.showProgressBar) 28 else 0)).coerceAtLeast(150)
+                val lines = when {
+                    availH >= 240 -> 9
+                    availH >= 180 -> 7
+                    else -> 5
+                }
+                FreeLayoutSpec(
+                    showHeader = true,
+                    showArt = settings.showAlbumArt,
+                    showPillPlay = false,
+                    showHeaderPlay = false,
+                    showBottomControls = settings.showControls,
+                    showProgress = settings.showProgressBar,
+                    showTimestamps = settings.showProgressBar,
+                    visibleLines = lines,
+                    currentSizeSp = (baseSize + 4f).coerceIn(17f, 26f),
+                    lyricsHeightDp = availH,
+                )
+            }
         }
     }
 
@@ -646,6 +704,8 @@ object LyricsWidgetRenderer {
             views.setTextViewText(R.id.free_artist, resolveSubtitle(playback, hasNotificationAccess))
             views.setTextColor(R.id.free_title, colors.primaryTextColor)
             views.setTextColor(R.id.free_artist, colors.mutedTextColor)
+            views.setTextViewTextSize(R.id.free_title, TypedValue.COMPLEX_UNIT_SP, settings.titleSizeSp.coerceIn(11f, 22f))
+            views.setTextViewTextSize(R.id.free_artist, TypedValue.COMPLEX_UNIT_SP, settings.artistSizeSp.coerceIn(9f, 18f))
 
             if (spec.showHeaderPlay) {
                 views.setViewVisibility(R.id.free_header_play_wrap, View.VISIBLE)
@@ -694,7 +754,8 @@ object LyricsWidgetRenderer {
             colors = colors,
             sweepProgress = sweepProgress,
             sweepDirection = settings.karaokeDirection,
-            targetWidthDp = (widthDp - 36).coerceIn(130, 260).toFloat(),
+            targetWidthDp = (widthDp - 28).coerceIn(140, 360).toFloat(),
+            targetHeightDp = spec.lyricsHeightDp.toFloat(),
         )
 
         // Progress bar + optional timestamps
@@ -767,7 +828,8 @@ object LyricsWidgetRenderer {
         colors: ResolvedWidgetColors,
         sweepProgress: Float,
         sweepDirection: KaraokeDirection,
-        targetWidthDp: Float = 240f,
+        targetWidthDp: Float = 280f,
+        targetHeightDp: Float = 0f,
     ) {
         val needsBitmap = fontOption != AppFontOption.SYSTEM || sweepProgress < 0.995f
         if (!needsBitmap) {
@@ -801,6 +863,9 @@ object LyricsWidgetRenderer {
                 sweepProgress = sweepProgress,
                 sweepDirection = sweepDirection,
                 targetWidthDp = targetWidthDp,
+                prevLines = window.prevLines,
+                nextLines = window.nextLines,
+                targetHeightDp = targetHeightDp,
             )
             views.setImageViewBitmap(imageId, bmp)
         }
@@ -954,6 +1019,8 @@ object LyricsWidgetRenderer {
         val current: String,
         val next1: String? = null,
         val next2: String? = null,
+        val prevLines: List<String> = emptyList(),
+        val nextLines: List<String> = emptyList(),
     )
 
     private fun resolveLyricWindow(
@@ -982,12 +1049,16 @@ object LyricsWidgetRenderer {
                     LyricWindow(current = context.getString(R.string.widget_not_found_lyric))
                 } else {
                     val safeIdx = activeLineIndex.coerceIn(0, lyrics.lines.lastIndex)
+                    val prevStart = (safeIdx - 4).coerceAtLeast(0)
+                    val nextEnd = (safeIdx + 5).coerceAtMost(lyrics.lines.size)
                     LyricWindow(
                         prev2 = lyrics.lines.getOrNull(safeIdx - 2)?.text,
                         prev1 = lyrics.lines.getOrNull(safeIdx - 1)?.text,
                         current = lyrics.lines[safeIdx].text,
                         next1 = lyrics.lines.getOrNull(safeIdx + 1)?.text,
                         next2 = lyrics.lines.getOrNull(safeIdx + 2)?.text,
+                        prevLines = if (safeIdx > 0) lyrics.lines.subList(prevStart, safeIdx).map { it.text } else emptyList(),
+                        nextLines = if (safeIdx + 1 < nextEnd) lyrics.lines.subList(safeIdx + 1, nextEnd).map { it.text } else emptyList(),
                     )
                 }
             }

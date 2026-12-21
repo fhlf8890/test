@@ -38,6 +38,8 @@ class WidgetPreferences(private val context: Context) {
         val KARAOKE_SWEEP_ENABLED = booleanPreferencesKey("karaoke_sweep_enabled")
         val KARAOKE_DIRECTION = stringPreferencesKey("karaoke_direction")
         val LOCK_TEXT_SIZE = booleanPreferencesKey("lock_text_size")
+        val TITLE_SIZE_SP = floatPreferencesKey("title_size_sp")
+        val ARTIST_SIZE_SP = floatPreferencesKey("artist_size_sp")
         val FREE_WIDTH_CELLS = intPreferencesKey("free_width_cells")
         val FREE_HEIGHT_CELLS = intPreferencesKey("free_height_cells")
     }
@@ -58,6 +60,8 @@ class WidgetPreferences(private val context: Context) {
             karaokeSweepEnabled = prefs[Keys.KARAOKE_SWEEP_ENABLED] ?: true,
             karaokeDirection = KaraokeDirection.fromId(prefs[Keys.KARAOKE_DIRECTION]),
             lockTextSize = prefs[Keys.LOCK_TEXT_SIZE] ?: true,
+            titleSizeSp = (prefs[Keys.TITLE_SIZE_SP] ?: 14f).coerceIn(11f, 22f),
+            artistSizeSp = (prefs[Keys.ARTIST_SIZE_SP] ?: 11.5f).coerceIn(9f, 18f),
             freeWidthCells = (prefs[Keys.FREE_WIDTH_CELLS] ?: 2).coerceIn(2, 5),
             freeHeightCells = (prefs[Keys.FREE_HEIGHT_CELLS] ?: 2).coerceIn(1, 5),
         )
@@ -82,6 +86,8 @@ class WidgetPreferences(private val context: Context) {
                 karaokeSweepEnabled = prefs[Keys.KARAOKE_SWEEP_ENABLED] ?: true,
                 karaokeDirection = KaraokeDirection.fromId(prefs[Keys.KARAOKE_DIRECTION]),
                 lockTextSize = prefs[Keys.LOCK_TEXT_SIZE] ?: true,
+                titleSizeSp = (prefs[Keys.TITLE_SIZE_SP] ?: 14f).coerceIn(11f, 22f),
+                artistSizeSp = (prefs[Keys.ARTIST_SIZE_SP] ?: 11.5f).coerceIn(9f, 18f),
                 freeWidthCells = (prefs[Keys.FREE_WIDTH_CELLS] ?: 2).coerceIn(2, 5),
                 freeHeightCells = (prefs[Keys.FREE_HEIGHT_CELLS] ?: 2).coerceIn(1, 5),
             )
@@ -100,6 +106,8 @@ class WidgetPreferences(private val context: Context) {
             prefs[Keys.KARAOKE_SWEEP_ENABLED] = updated.karaokeSweepEnabled
             prefs[Keys.KARAOKE_DIRECTION] = updated.karaokeDirection.id
             prefs[Keys.LOCK_TEXT_SIZE] = updated.lockTextSize
+            prefs[Keys.TITLE_SIZE_SP] = updated.titleSizeSp.coerceIn(11f, 22f)
+            prefs[Keys.ARTIST_SIZE_SP] = updated.artistSizeSp.coerceIn(9f, 18f)
             prefs[Keys.FREE_WIDTH_CELLS] = updated.freeWidthCells.coerceIn(2, 5)
             prefs[Keys.FREE_HEIGHT_CELLS] = updated.freeHeightCells.coerceIn(1, 5)
         }

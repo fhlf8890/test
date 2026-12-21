@@ -54,17 +54,22 @@ object WidgetFontBitmapRenderer {
         colors: ResolvedWidgetColors,
         sweepProgress: Float = 1f,
         sweepDirection: KaraokeDirection = KaraokeDirection.LTR,
-        targetWidthDp: Float = 240f,
+        targetWidthDp: Float = 280f,
+        prevLines: List<String> = emptyList(),
+        nextLines: List<String> = emptyList(),
+        targetHeightDp: Float = 0f,
     ): Bitmap {
         val dm = context.resources.displayMetrics
-        // Cap effective bitmap density at 2.0f so Binder IPC stays ultra-fast (~4x smaller)
-        val density = dm.density.coerceIn(1.25f, 2.0f)
+        // Adaptive density keeps Binder IPC compact even on wide/tall widgets
+        val rawWidthFactor = (targetWidthDp / 260f).coerceIn(1f, 1.45f)
+        val density = (dm.density / rawWidthFactor).coerceIn(1.15f, 1.85f)
         val scaleRatio = density / dm.density.coerceAtLeast(1f)
-        val widthPx = (targetWidthDp * density).toInt().coerceIn(260, 520)
+        val widthPx = (targetWidthDp * density).toInt().coerceIn(280, 620)
         val typeface = getCachedTypeface(context, fontOption)
 
         val currentSizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, fontSizeSp.coerceIn(12f, 30f), dm) * scaleRatio
-        val nearSizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, (fontSizeSp - 3.5f).coerceAtLeast(10f), dm) * scaleRatio
+        val nearSizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, (fontSizeSp - 2.5f).coerceAtLeast(10.5f), dm) * scaleRatio
+        val midSizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, (fontSizeSp - 4f).coerceAtLeast(10f), dm) * scaleRatio
         val farSizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, (fontSizeSp - 5f).coerceAtLeast(9.5f), dm) * scaleRatio
 
         val layoutAlign = if (align == WidgetTextAlign.CENTER) {
@@ -73,7 +78,11 @@ object WidgetFontBitmapRenderer {
             Layout.Alignment.ALIGN_NORMAL
         }
 
-        val currentMaxLines = if (visibleLines <= 1) 3 else 2
+        val currentMaxLines = when {
+            visibleLines <= 1 -> 3
+            targetHeightDp >= 180f -> 3
+            else -> 2
+        }
         val currentPaintBold = fontOption != AppFontOption.SYSTEM
         val currentLayout = buildStaticLayout(
             text = current,
@@ -86,31 +95,69 @@ object WidgetFontBitmapRenderer {
             maxLines = currentMaxLines,
         )
 
+        // Resolve ordered above/below lines (supports up to 4 above + 4 below = 9 total lines!)
+        val half = ((visibleLines - 1) / 2).coerceIn(0, 4)
+        val resolvedPrev: List<String> = when {
+            half == 0 -> emptyList()
+            prevLines.isNotEmpty() -> prevLines.takeLast(half)
+            else -> listOfNotNull(
+                if (half >= 2) prev2 else null,
+                if (half >= 1) prev1 else null,
+            ).filter { it.isNotBlank() }
+        }
+        val resolvedNext: List<String> = when {
+            half == 0 -> emptyList()
+            nextLines.isNotEmpty() -> nextLines.take(half)
+            else -> listOfNotNull(
+                if (half >= 1) next1 else null,
+                if (half >= 2) next2 else null,
+            ).filter { it.isNotBlank() }
+        }
+
         val rows = buildList {
-            if (visibleLines >= 5 && !prev2.isNullOrBlank()) {
-                add(false to buildStaticLayout(prev2, widthPx, typeface, farSizePx, withAlpha(colors.mutedTextColor, 0.55f), layoutAlign, false, 1))
-            }
-            if (visibleLines >= 3 && !prev1.isNullOrBlank()) {
-                add(false to buildStaticLayout(prev1, widthPx, typeface, nearSizePx, colors.mutedTextColor, layoutAlign, false, 1))
+            resolvedPrev.forEachIndexed { idx, line ->
+                val dist = resolvedPrev.size - idx
+                val (sz, alpha, maxL) = when (dist) {
+                    1 -> Triple(nearSizePx, 0.78f, 2)
+                    2 -> Triple(midSizePx, 0.56f, 2)
+                    3 -> Triple(farSizePx, 0.38f, 1)
+                    else -> Triple(farSizePx, 0.26f, 1)
+                }
+                add(false to buildStaticLayout(line, widthPx, typeface, sz, withAlpha(colors.primaryTextColor, alpha), layoutAlign, false, maxL))
             }
             add(true to currentLayout)
-            if (visibleLines >= 3 && !next1.isNullOrBlank()) {
-                add(false to buildStaticLayout(next1, widthPx, typeface, nearSizePx, colors.mutedTextColor, layoutAlign, false, 1))
-            }
-            if (visibleLines >= 5 && !next2.isNullOrBlank()) {
-                add(false to buildStaticLayout(next2, widthPx, typeface, farSizePx, withAlpha(colors.mutedTextColor, 0.55f), layoutAlign, false, 1))
+            resolvedNext.forEachIndexed { idx, line ->
+                val dist = idx + 1
+                val (sz, alpha, maxL) = when (dist) {
+                    1 -> Triple(nearSizePx, 0.78f, 2)
+                    2 -> Triple(midSizePx, 0.56f, 2)
+                    3 -> Triple(farSizePx, 0.38f, 1)
+                    else -> Triple(farSizePx, 0.26f, 1)
+                }
+                add(false to buildStaticLayout(line, widthPx, typeface, sz, withAlpha(colors.primaryTextColor, alpha), layoutAlign, false, maxL))
             }
         }
 
-        val gapPx = ceil(3.5f * density).toInt()
-        val totalHeight = (rows.sumOf { it.second.height } + (rows.size - 1).coerceAtLeast(0) * gapPx + 8)
-            .coerceIn(32, 540)
+        val contentHeight = rows.sumOf { it.second.height }
+        val baseGapPx = ceil(5f * density).toInt()
+        val gapCount = (rows.size - 1).coerceAtLeast(0)
+        // Gently expand vertical spacing when widget is taller than raw text height so lyrics look full & balanced
+        val targetHeightPx = if (targetHeightDp > 0f) (targetHeightDp * density).toInt() else 0
+        val extraGapPx = if (gapCount > 0 && targetHeightPx > contentHeight + gapCount * baseGapPx + 12) {
+            ((targetHeightPx - contentHeight - gapCount * baseGapPx - 12) / gapCount)
+                .coerceIn(0, (18f * density).toInt())
+        } else {
+            0
+        }
+        val gapPx = baseGapPx + extraGapPx
+        val totalHeight = (contentHeight + gapCount * gapPx + 10)
+            .coerceIn(32, 720)
 
         val bitmap = Bitmap.createBitmap(widthPx, totalHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.TRANSPARENT)
 
-        var y = 4f
+        var y = 5f
         rows.forEach { (isCurrent, layout) ->
             canvas.save()
             canvas.translate(0f, y)
