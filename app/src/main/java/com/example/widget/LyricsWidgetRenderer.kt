@@ -76,7 +76,7 @@ object LyricsWidgetRenderer {
                 appWidgetId,
                 buildCompactWidget(
                     context, playback, lyricsState, activeLineIndex,
-                    settings, colors, hasNotificationAccess, sweepProgress,
+                    settings, colors, albumArt, hasNotificationAccess, sweepProgress,
                 ),
             )
         }
@@ -233,11 +233,7 @@ object LyricsWidgetRenderer {
             val stageNearSize = (stageCurrentSize - 4f).coerceAtLeast(12f)
             val stageFarSize = (stageCurrentSize - 6f).coerceAtLeast(11f)
             val availH = (heightDp - (if (settings.showControls) 168 else 112)).coerceAtLeast(120)
-            val stageLines = when {
-                availH >= 240 -> 9
-                availH >= 180 -> 7
-                else -> 5
-            }
+            val stageLines = 5
             val partial = RemoteViews(context.packageName, R.layout.widget_lyrics_stage)
             applyMultiLineLyrics(
                 context, partial,
@@ -299,7 +295,7 @@ object LyricsWidgetRenderer {
                 colors = colors,
                 sweepProgress = sweepProgress,
                 sweepDirection = settings.karaokeDirection,
-                targetWidthDp = (widthDp - 28).coerceIn(140, 360).toFloat(),
+                targetWidthDp = (widthDp - 24).coerceIn(130, 360).toFloat(),
                 targetHeightDp = spec.lyricsHeightDp.toFloat(),
             )
             if (spec.showProgress && settings.showProgressBar && playback.hasActiveSession && playback.durationMs > 0L) {
@@ -329,8 +325,16 @@ object LyricsWidgetRenderer {
         val views = RemoteViews(context.packageName, R.layout.widget_lyrics_main)
         val alphaInt = (settings.backgroundOpacity.coerceIn(0.45f, 1f) * 255).toInt()
 
-        views.setInt(R.id.widget_bg, "setColorFilter", colors.backgroundColor)
-        views.setInt(R.id.widget_bg, "setImageAlpha", alphaInt)
+        bindBackground(
+            views = views,
+            bgViewId = R.id.widget_bg,
+            fallbackDrawableRes = R.drawable.widget_bg_rounded,
+            settings = settings,
+            colors = colors,
+            albumArt = albumArt,
+            shape = AlbumArtBackgroundRenderer.Shape.CARD,
+            alphaInt = alphaInt,
+        )
         views.setOnClickPendingIntent(R.id.widget_root, rootClickIntent(context, hasNotificationAccess, playback, 1000))
 
         bindAlbumArt(views, R.id.widget_album_art, settings.showAlbumArt, albumArt)
@@ -405,8 +409,16 @@ object LyricsWidgetRenderer {
         val views = RemoteViews(context.packageName, R.layout.widget_lyrics_mini)
         val alphaInt = (settings.backgroundOpacity.coerceIn(0.45f, 1f) * 255).toInt()
 
-        views.setInt(R.id.mini_widget_bg, "setColorFilter", colors.backgroundColor)
-        views.setInt(R.id.mini_widget_bg, "setImageAlpha", alphaInt)
+        bindBackground(
+            views = views,
+            bgViewId = R.id.mini_widget_bg,
+            fallbackDrawableRes = R.drawable.widget_bg_pill,
+            settings = settings,
+            colors = colors,
+            albumArt = albumArt,
+            shape = AlbumArtBackgroundRenderer.Shape.PILL,
+            alphaInt = alphaInt,
+        )
         views.setOnClickPendingIntent(R.id.mini_widget_root, rootClickIntent(context, hasNotificationAccess, playback, 3000))
 
         bindAlbumArt(views, R.id.mini_album_art, settings.showAlbumArt, albumArt)
@@ -445,14 +457,23 @@ object LyricsWidgetRenderer {
         activeLineIndex: Int,
         settings: WidgetSettings,
         colors: ResolvedWidgetColors,
+        albumArt: Bitmap?,
         hasNotificationAccess: Boolean,
         sweepProgress: Float,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_lyrics_compact)
         val alphaInt = (settings.backgroundOpacity.coerceIn(0.45f, 1f) * 255).toInt()
 
-        views.setInt(R.id.compact_widget_bg, "setColorFilter", colors.backgroundColor)
-        views.setInt(R.id.compact_widget_bg, "setImageAlpha", alphaInt)
+        bindBackground(
+            views = views,
+            bgViewId = R.id.compact_widget_bg,
+            fallbackDrawableRes = R.drawable.widget_bg_pill,
+            settings = settings,
+            colors = colors,
+            albumArt = albumArt,
+            shape = AlbumArtBackgroundRenderer.Shape.PILL,
+            alphaInt = alphaInt,
+        )
         views.setOnClickPendingIntent(R.id.compact_widget_root, rootClickIntent(context, hasNotificationAccess, playback, 4000))
 
         val window = resolveLyricWindow(context, playback, lyricsState, activeLineIndex, hasNotificationAccess)
@@ -486,8 +507,16 @@ object LyricsWidgetRenderer {
         val views = RemoteViews(context.packageName, R.layout.widget_lyrics_stage)
         val alphaInt = (settings.backgroundOpacity.coerceIn(0.45f, 1f) * 255).toInt()
 
-        views.setInt(R.id.stage_widget_bg, "setColorFilter", colors.backgroundColor)
-        views.setInt(R.id.stage_widget_bg, "setImageAlpha", alphaInt)
+        bindBackground(
+            views = views,
+            bgViewId = R.id.stage_widget_bg,
+            fallbackDrawableRes = R.drawable.widget_bg_rounded,
+            settings = settings,
+            colors = colors,
+            albumArt = albumArt,
+            shape = AlbumArtBackgroundRenderer.Shape.SQUARE,
+            alphaInt = alphaInt,
+        )
         views.setOnClickPendingIntent(R.id.stage_widget_root, rootClickIntent(context, hasNotificationAccess, playback, 5000))
 
         bindAlbumArt(views, R.id.stage_album_art, settings.showAlbumArt, albumArt)
@@ -506,11 +535,7 @@ object LyricsWidgetRenderer {
             ?.takeIf { it > 0 }
             ?: (stageOptions?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 280) ?: 280)
         val availH = (heightDp - (if (settings.showControls) 168 else 112)).coerceAtLeast(120)
-        val stageLines = when {
-            availH >= 240 -> 9
-            availH >= 180 -> 7
-            else -> 5
-        }
+        val stageLines = 5
 
         val window = resolveLyricWindow(context, playback, lyricsState, activeLineIndex, hasNotificationAccess)
         val gravity = if (settings.textAlign == WidgetTextAlign.CENTER) Gravity.CENTER_HORIZONTAL else Gravity.START
@@ -632,11 +657,7 @@ object LyricsWidgetRenderer {
             // Tall / roomy card (e.g., 3x3, 4x3)
             heightDp < 250 -> {
                 val availH = (heightDp - 66 - (if (settings.showControls) 56 else 0) - (if (settings.showProgressBar) 26 else 0)).coerceAtLeast(96)
-                val lines = when {
-                    availH >= 150 -> 7
-                    availH >= 110 -> 5
-                    else -> 3
-                }
+                val lines = if (availH >= 110) 5 else 3
                 FreeLayoutSpec(
                     showHeader = true,
                     showArt = settings.showAlbumArt && widthDp >= 160,
@@ -645,19 +666,14 @@ object LyricsWidgetRenderer {
                     showBottomControls = settings.showControls,
                     showProgress = settings.showProgressBar,
                     showTimestamps = settings.showProgressBar && widthDp >= 170,
-                    visibleLines = if (largeFixed && widthDp < 190) minOf(lines, 5) else lines,
+                    visibleLines = lines,
                     currentSizeSp = if (settings.lockTextSize) (baseSize + 2f).coerceAtMost(24f) else (baseSize + 2f).coerceIn(15f, 24f),
                     lyricsHeightDp = availH,
                 )
             }
-            // Giant full-stage poster (e.g., 4x4, 4x5, 5x5) — fills cleanly with up to 9 lines!
+            // Giant full-stage poster (e.g., 4x4, 4x5, 5x5) — clean 5-line balanced layout
             else -> {
                 val availH = (heightDp - 70 - (if (settings.showControls) 58 else 0) - (if (settings.showProgressBar) 28 else 0)).coerceAtLeast(150)
-                val lines = when {
-                    availH >= 240 -> 9
-                    availH >= 180 -> 7
-                    else -> 5
-                }
                 FreeLayoutSpec(
                     showHeader = true,
                     showArt = settings.showAlbumArt,
@@ -666,7 +682,7 @@ object LyricsWidgetRenderer {
                     showBottomControls = settings.showControls,
                     showProgress = settings.showProgressBar,
                     showTimestamps = settings.showProgressBar,
-                    visibleLines = lines,
+                    visibleLines = 5,
                     currentSizeSp = (baseSize + 4f).coerceIn(17f, 26f),
                     lyricsHeightDp = availH,
                 )
@@ -692,8 +708,21 @@ object LyricsWidgetRenderer {
         val spec = computeFreeLayoutSpec(widthDp, heightDp, settings)
         val alphaInt = (settings.backgroundOpacity.coerceIn(0.45f, 1f) * 255).toInt()
 
-        views.setInt(R.id.free_widget_bg, "setColorFilter", colors.backgroundColor)
-        views.setInt(R.id.free_widget_bg, "setImageAlpha", alphaInt)
+        val bgShape = when {
+            heightDp < 84 -> AlbumArtBackgroundRenderer.Shape.PILL
+            heightDp < 190 -> AlbumArtBackgroundRenderer.Shape.CARD
+            else -> AlbumArtBackgroundRenderer.Shape.SQUARE
+        }
+        bindBackground(
+            views = views,
+            bgViewId = R.id.free_widget_bg,
+            fallbackDrawableRes = R.drawable.widget_bg_rounded,
+            settings = settings,
+            colors = colors,
+            albumArt = albumArt,
+            shape = bgShape,
+            alphaInt = alphaInt,
+        )
         views.setOnClickPendingIntent(R.id.free_widget_root, rootClickIntent(context, hasNotificationAccess, playback, 6000))
 
         // Header
@@ -754,7 +783,7 @@ object LyricsWidgetRenderer {
             colors = colors,
             sweepProgress = sweepProgress,
             sweepDirection = settings.karaokeDirection,
-            targetWidthDp = (widthDp - 28).coerceIn(140, 360).toFloat(),
+            targetWidthDp = (widthDp - 24).coerceIn(130, 360).toFloat(),
             targetHeightDp = spec.lyricsHeightDp.toFloat(),
         )
 
@@ -908,6 +937,32 @@ object LyricsWidgetRenderer {
                 targetWidthDp = targetWidthDp,
             )
             views.setImageViewBitmap(imageId, bmp)
+        }
+    }
+
+    private fun bindBackground(
+        views: RemoteViews,
+        bgViewId: Int,
+        fallbackDrawableRes: Int,
+        settings: WidgetSettings,
+        colors: ResolvedWidgetColors,
+        albumArt: Bitmap?,
+        shape: AlbumArtBackgroundRenderer.Shape,
+        alphaInt: Int,
+    ) {
+        val photoBg = if (settings.themePreset.usesAlbumPhotoBg) {
+            AlbumArtBackgroundRenderer.getBackground(albumArt, shape)
+        } else {
+            null
+        }
+        if (photoBg != null) {
+            views.setImageViewBitmap(bgViewId, photoBg)
+            views.setInt(bgViewId, "setColorFilter", 0)
+            views.setInt(bgViewId, "setImageAlpha", alphaInt)
+        } else {
+            views.setImageViewResource(bgViewId, fallbackDrawableRes)
+            views.setInt(bgViewId, "setColorFilter", colors.backgroundColor)
+            views.setInt(bgViewId, "setImageAlpha", alphaInt)
         }
     }
 

@@ -89,6 +89,7 @@ enum class WidgetThemePreset(
     val isLight: Boolean = false,
     val isDynamic: Boolean = false,
     val isAlbumArt: Boolean = false,
+    val usesAlbumPhotoBg: Boolean = false,
 ) {
     DYNAMIC(
         id = "dynamic",
@@ -112,6 +113,18 @@ enum class WidgetThemePreset(
         accentColor = AndroidColor.parseColor("#F2A2B8"),
         onAccentColor = AndroidColor.parseColor("#281018"),
         isAlbumArt = true,
+    ),
+    ALBUM_PHOTO(
+        id = "album_photo",
+        label = "Album Photo",
+        backgroundColor = AndroidColor.parseColor("#1B191E"),
+        surfaceColor = AndroidColor.parseColor("#2C2731"),
+        primaryTextColor = AndroidColor.parseColor("#FFFFFF"),
+        mutedTextColor = AndroidColor.parseColor("#CCFFFFFF"),
+        accentColor = AndroidColor.parseColor("#F2A2B8"),
+        onAccentColor = AndroidColor.parseColor("#1E1117"),
+        isAlbumArt = true,
+        usesAlbumPhotoBg = true,
     ),
     DARK(
         id = "dark",

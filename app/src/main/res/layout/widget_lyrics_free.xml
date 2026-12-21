@@ -19,9 +19,9 @@
         android:layout_height="match_parent"
         android:gravity="center_vertical"
         android:orientation="vertical"
-        android:paddingStart="14dp"
+        android:paddingStart="12dp"
         android:paddingTop="10dp"
-        android:paddingEnd="14dp"
+        android:paddingEnd="12dp"
         android:paddingBottom="10dp">
 
         <!-- Adaptive Header (hidden automatically when resized to 1-row pill height) -->
@@ -187,7 +187,7 @@
                     android:layout_width="match_parent"
                     android:layout_height="match_parent"
                     android:contentDescription="@string/studio_synced_sheet"
-                    android:scaleType="fitCenter"
+                    android:scaleType="fitStart"
                     android:visibility="gone" />
             </FrameLayout>
 

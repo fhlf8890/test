@@ -106,6 +106,7 @@ fun WidgetPreviewCard(
                 lyricsState = lyricsState,
                 activeLineIndex = activeLineIndex,
                 settings = settings,
+                albumArt = albumArt,
                 albumArtColors = albumArtColors,
                 hasNotificationAccess = hasNotificationAccess,
                 sweepProgress = sweepProgress,
@@ -171,6 +172,7 @@ fun WidgetPreviewCard(
                             lyricsState = lyricsState,
                             activeLineIndex = activeLineIndex,
                             settings = settings,
+                            albumArt = albumArt,
                             albumArtColors = albumArtColors,
                             hasNotificationAccess = hasNotificationAccess,
                             sweepProgress = sweepProgress,
@@ -229,6 +231,7 @@ private fun CompactWidgetPreviewBody(
     lyricsState: LyricsLoadState,
     activeLineIndex: Int,
     settings: WidgetSettings,
+    albumArt: Bitmap?,
     albumArtColors: ResolvedWidgetColors?,
     hasNotificationAccess: Boolean,
     sweepProgress: Float,
@@ -241,24 +244,40 @@ private fun CompactWidgetPreviewBody(
     val accentColor = Color(resolved.accentColor)
     val onAccentColor = Color(resolved.onAccentColor)
     val previewLines = resolvePreviewLines(playback, lyricsState, activeLineIndex, hasNotificationAccess)
+    val photoBg = if (settings.themePreset.usesAlbumPhotoBg && albumArt != null) {
+        com.example.widget.AlbumArtBackgroundRenderer.getBackground(albumArt, com.example.widget.AlbumArtBackgroundRenderer.Shape.PILL)
+    } else null
 
     val compactFontSp = if (settings.lockTextSize) settings.fontScaleSp.coerceIn(12f, 22f) else settings.fontScaleSp.coerceIn(12f, 15f)
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth(0.76f)
             .clip(RoundedCornerShape(24.dp))
             .background(bgColor)
             .border(1.dp, primaryColor.copy(alpha = if (resolved.isLight) 0.08f else 0.1f), RoundedCornerShape(24.dp))
-            .padding(start = 14.dp, top = 7.dp, bottom = 7.dp, end = 8.dp)
             .testTag("compact_widget_preview"),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
-        AnimatedContent(
-            targetState = previewLines.current,
-            transitionSpec = { fadeIn() togetherWith fadeOut() },
-            modifier = Modifier.weight(1f),
-            label = "compact_lyric_line",
-        ) { line ->
+        if (photoBg != null) {
+            Image(
+                bitmap = photoBg.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alpha = settings.backgroundOpacity.coerceIn(0.45f, 1f),
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 14.dp, top = 7.dp, bottom = 7.dp, end = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AnimatedContent(
+                targetState = previewLines.current,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                modifier = Modifier.weight(1f),
+                label = "compact_lyric_line",
+            ) { line ->
             KaraokeLyricText(
                 text = line,
                 progress = if (line == previewLines.current) sweepProgress else 0f,
@@ -289,6 +308,7 @@ private fun CompactWidgetPreviewBody(
                     modifier = Modifier.size(18.dp),
                 )
             }
+        }
         }
     }
 }
@@ -322,16 +342,35 @@ private fun MainWidgetPreviewBody(
     val lyricFont = resolveFontFamily(settings.fontOption)
     val hideHeaderForLargeText = compactCard && settings.lockTextSize && settings.fontScaleSp >= 18f
     val previewVisibleLines = if (hideHeaderForLargeText) 1 else settings.visibleLines
+    val photoBg = if (settings.themePreset.usesAlbumPhotoBg && albumArt != null) {
+        com.example.widget.AlbumArtBackgroundRenderer.getBackground(
+            albumArt,
+            if (compactCard) com.example.widget.AlbumArtBackgroundRenderer.Shape.SQUARE else com.example.widget.AlbumArtBackgroundRenderer.Shape.CARD,
+        )
+    } else null
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(28.dp))
             .background(bgColor)
             .border(1.dp, primaryColor.copy(alpha = if (resolved.isLight) 0.08f else 0.1f), RoundedCornerShape(28.dp))
-            .padding(horizontal = 16.dp, vertical = 14.dp)
             .testTag("main_widget_preview"),
     ) {
+        if (photoBg != null) {
+            Image(
+                bitmap = photoBg.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alpha = settings.backgroundOpacity.coerceIn(0.45f, 1f),
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+        ) {
         if (!hideHeaderForLargeText) {
             Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 if (settings.showAlbumArt && !compactCard) {
@@ -443,6 +482,7 @@ private fun MainWidgetPreviewBody(
             Spacer(modifier = Modifier.height(10.dp))
             WidgetProgressTrack(playback, positionMs, primaryColor, accentColor)
         }
+        }
     }
 }
 
@@ -473,16 +513,35 @@ private fun StageWidgetPreviewBody(
     val previewLines = resolvePreviewLines(playback, lyricsState, activeLineIndex, hasNotificationAccess)
     val lyricFont = resolveFontFamily(settings.fontOption)
     val stageSize = (settings.fontScaleSp + 3f).coerceIn(15f, 24f)
+    val photoBg = if (settings.themePreset.usesAlbumPhotoBg && albumArt != null) {
+        com.example.widget.AlbumArtBackgroundRenderer.getBackground(
+            albumArt,
+            com.example.widget.AlbumArtBackgroundRenderer.Shape.SQUARE,
+        )
+    } else null
 
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(28.dp))
             .background(bgColor)
             .border(1.dp, primaryColor.copy(alpha = if (resolved.isLight) 0.08f else 0.1f), RoundedCornerShape(28.dp))
-            .padding(horizontal = 20.dp, vertical = 18.dp)
             .testTag("stage_widget_preview"),
     ) {
+        if (photoBg != null) {
+            Image(
+                bitmap = photoBg.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alpha = settings.backgroundOpacity.coerceIn(0.45f, 1f),
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 20.dp, vertical = 18.dp),
+        ) {
         Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             if (settings.showAlbumArt) {
                 WidgetAlbumArt(albumArt, Color(resolved.surfaceColor), accentColor, sizeDp = 54, cornerDp = 14)
@@ -603,6 +662,7 @@ private fun StageWidgetPreviewBody(
                 }
             }
         }
+        }
     }
 }
 
@@ -626,17 +686,36 @@ private fun MiniWidgetPreviewBody(
     val accentColor = Color(resolved.accentColor)
     val onAccentColor = Color(resolved.onAccentColor)
     val previewLines = resolvePreviewLines(playback, lyricsState, activeLineIndex, hasNotificationAccess)
+    val photoBg = if (settings.themePreset.usesAlbumPhotoBg && albumArt != null) {
+        com.example.widget.AlbumArtBackgroundRenderer.getBackground(
+            albumArt,
+            com.example.widget.AlbumArtBackgroundRenderer.Shape.PILL,
+        )
+    } else null
 
-    Row(
+    Box(
         modifier = Modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(24.dp))
             .background(bgColor)
             .border(1.dp, primaryColor.copy(alpha = if (resolved.isLight) 0.08f else 0.1f), RoundedCornerShape(24.dp))
-            .padding(horizontal = 12.dp, vertical = 9.dp)
             .testTag("mini_widget_preview"),
-        verticalAlignment = Alignment.CenterVertically,
     ) {
+        if (photoBg != null) {
+            Image(
+                bitmap = photoBg.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                alpha = settings.backgroundOpacity.coerceIn(0.45f, 1f),
+                modifier = Modifier.matchParentSize(),
+            )
+        }
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 9.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
         if (settings.showAlbumArt) {
             WidgetAlbumArt(albumArt, Color(resolved.surfaceColor), accentColor, sizeDp = 38, cornerDp = 11)
             Spacer(modifier = Modifier.width(10.dp))
@@ -691,6 +770,7 @@ private fun MiniWidgetPreviewBody(
                     modifier = Modifier.size(20.dp),
                 )
             }
+        }
         }
     }
 }

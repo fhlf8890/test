@@ -20,11 +20,13 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.Image
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Wallpaper
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -47,6 +49,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
@@ -135,6 +139,7 @@ fun StyleScreen(
                         items(WidgetThemePreset.entries) { preset ->
                             ThemePresetSwatch(
                                 preset = preset,
+                                albumArt = albumArt,
                                 albumArtColors = albumArtColors,
                                 selected = preset == settings.themePreset,
                                 onClick = {
@@ -638,6 +643,7 @@ fun StyleScreen(
 @Composable
 private fun ThemePresetSwatch(
     preset: WidgetThemePreset,
+    albumArt: Bitmap?,
     albumArtColors: ResolvedWidgetColors?,
     selected: Boolean,
     onClick: () -> Unit,
@@ -648,6 +654,12 @@ private fun ThemePresetSwatch(
     val accent = Color(resolved.accentColor)
     val onAccent = Color(resolved.onAccentColor)
     val borderColor = if (selected) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outlineVariant
+    val photoBg = if (preset.usesAlbumPhotoBg && albumArt != null) {
+        com.example.widget.AlbumArtBackgroundRenderer.getBackground(
+            albumArt,
+            com.example.widget.AlbumArtBackgroundRenderer.Shape.CARD,
+        )
+    } else null
 
     Column(
         horizontalAlignment = Alignment.CenterHorizontally,
@@ -670,6 +682,14 @@ private fun ThemePresetSwatch(
                 ),
             contentAlignment = Alignment.Center,
         ) {
+            if (photoBg != null) {
+                Image(
+                    bitmap = photoBg.asImageBitmap(),
+                    contentDescription = null,
+                    contentScale = ContentScale.Crop,
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
             if (selected) {
                 Box(
                     modifier = Modifier
@@ -685,6 +705,13 @@ private fun ThemePresetSwatch(
                         modifier = Modifier.size(16.dp),
                     )
                 }
+            } else if (preset.usesAlbumPhotoBg) {
+                Icon(
+                    imageVector = Icons.Rounded.Wallpaper,
+                    contentDescription = null,
+                    tint = Color.White,
+                    modifier = Modifier.size(22.dp),
+                )
             } else if (preset.isAlbumArt) {
                 Icon(
                     imageVector = Icons.Rounded.Album,
