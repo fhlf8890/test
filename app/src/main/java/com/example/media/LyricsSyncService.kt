@@ -59,6 +59,7 @@ class LyricsSyncService : Service() {
         // Rebind notification listener and push current widget snapshot immediately
         if (PlaybackCoordinator.isNotificationListenerEnabled(applicationContext)) {
             LyricsNotificationListenerService.requestSystemRebind(applicationContext)
+            coordinator.attachMediaSessions(forceNotify = true, allowSystemRebind = true)
         }
         coordinator.pushWidgetUpdate()
     }

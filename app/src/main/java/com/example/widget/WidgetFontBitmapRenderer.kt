@@ -147,10 +147,15 @@ object WidgetFontBitmapRenderer {
 
         val contentHeight = rows.sumOf { it.second.height }
         val gapCount = (rows.size - 1).coerceAtLeast(0)
-        // Gently breathe spacing only on larger multi-line cards (>= 155dp), never bloating compact 2x2 cards
-        val extraGapPx = if (targetHeightDp >= 155f && gapCount > 0 && targetHeightPx > contentHeight + gapCount * baseGapPx + 10) {
+        // Gently breathe spacing so multi-line cards (including 2x2 with controls off) fill available height evenly
+        val maxExtraGapDp = when {
+            targetHeightDp >= 155f -> 12f
+            targetHeightDp >= 110f -> 6f
+            else -> 0f
+        }
+        val extraGapPx = if (maxExtraGapDp > 0f && gapCount > 0 && targetHeightPx > contentHeight + gapCount * baseGapPx + 10) {
             ((targetHeightPx - contentHeight - gapCount * baseGapPx - 10) / gapCount)
-                .coerceIn(0, (12f * density).toInt())
+                .coerceIn(0, (maxExtraGapDp * density).toInt())
         } else {
             0
         }

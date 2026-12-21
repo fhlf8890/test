@@ -30,6 +30,7 @@ import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
 import androidx.compose.material.icons.rounded.GraphicEq
 import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.PowerSettingsNew
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Stop
 import androidx.compose.material3.AssistChip
@@ -45,6 +46,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -129,6 +131,7 @@ fun StudioScreen(
             },
             actions = {
                 StatusBadge(
+                    isEnabled = settings.widgetEnabled,
                     isConnected = hasNotificationAccess,
                     isBound = isListenerConnected,
                     isPreview = playback.isPreview,
@@ -148,9 +151,20 @@ fun StudioScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp),
         ) {
+            // Master On/Off Battery-Saving Switch
+            item {
+                LiveSyncPowerCard(
+                    enabled = settings.widgetEnabled,
+                    onToggle = { enabled ->
+                        onUpdateSettings { it.copy(widgetEnabled = enabled) }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
             // Permission Banner (Android Settings Style)
             item {
-                AnimatedVisibility(visible = !hasNotificationAccess) {
+                AnimatedVisibility(visible = !hasNotificationAccess && settings.widgetEnabled) {
                     PermissionBanner(
                         onGrantAccess = onGrantAccess,
                         modifier = Modifier.fillMaxWidth(),
@@ -160,9 +174,10 @@ fun StudioScreen(
 
             // Reconnect banner if access is granted but OS temporarily detached the listener
             item {
-                AnimatedVisibility(visible = hasNotificationAccess && !isListenerConnected && !playback.isPreview) {
+                AnimatedVisibility(visible = settings.widgetEnabled && hasNotificationAccess && !isListenerConnected && !playback.isPreview) {
                     ReconnectBanner(
                         onReconnect = onReconnect,
+                        onOpenSettings = onGrantAccess,
                         modifier = Modifier.fillMaxWidth(),
                     )
                 }
@@ -632,7 +647,73 @@ fun StudioScreen(
 }
 
 @Composable
+private fun LiveSyncPowerCard(
+    enabled: Boolean,
+    onToggle: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(22.dp))
+            .clickable { onToggle(!enabled) },
+        shape = RoundedCornerShape(22.dp),
+        color = if (enabled) {
+            MaterialTheme.colorScheme.surfaceContainerLow
+        } else {
+            MaterialTheme.colorScheme.surfaceContainerHigh
+        },
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(38.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (enabled) MaterialTheme.colorScheme.primaryContainer
+                        else MaterialTheme.colorScheme.surfaceVariant,
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.PowerSettingsNew,
+                    contentDescription = null,
+                    tint = if (enabled) MaterialTheme.colorScheme.onPrimaryContainer
+                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp),
+                )
+            }
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = stringResource(R.string.live_sync_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+                Text(
+                    text = stringResource(
+                        if (enabled) R.string.live_sync_on_desc else R.string.live_sync_off_desc,
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Switch(
+                checked = enabled,
+                onCheckedChange = onToggle,
+                modifier = Modifier.testTag("master_power_switch"),
+            )
+        }
+    }
+}
+
+@Composable
 private fun StatusBadge(
+    isEnabled: Boolean,
     isConnected: Boolean,
     isBound: Boolean,
     isPreview: Boolean,
@@ -640,6 +721,7 @@ private fun StatusBadge(
     modifier: Modifier = Modifier,
 ) {
     val label = when {
+        !isEnabled -> stringResource(R.string.badge_paused)
         isPreview -> stringResource(R.string.badge_preview)
         !isConnected -> "Setup"
         isConnected && !isBound -> stringResource(R.string.status_reconnecting)
@@ -647,6 +729,7 @@ private fun StatusBadge(
         else -> "Ready"
     }
     val containerColor = when {
+        !isEnabled -> MaterialTheme.colorScheme.surfaceVariant
         isPreview -> MaterialTheme.colorScheme.secondaryContainer
         !isConnected -> MaterialTheme.colorScheme.errorContainer
         isConnected && !isBound -> MaterialTheme.colorScheme.tertiaryContainer
@@ -654,6 +737,7 @@ private fun StatusBadge(
         else -> MaterialTheme.colorScheme.primaryContainer
     }
     val dotColor = when {
+        !isEnabled -> MaterialTheme.colorScheme.onSurfaceVariant
         isPreview -> MaterialTheme.colorScheme.secondary
         !isConnected -> MaterialTheme.colorScheme.error
         isConnected && !isBound -> MaterialTheme.colorScheme.tertiary
@@ -661,6 +745,7 @@ private fun StatusBadge(
         else -> MaterialTheme.colorScheme.primary
     }
     val contentColor = when {
+        !isEnabled -> MaterialTheme.colorScheme.onSurfaceVariant
         isPreview -> MaterialTheme.colorScheme.onSecondaryContainer
         !isConnected -> MaterialTheme.colorScheme.onErrorContainer
         isConnected && !isBound -> MaterialTheme.colorScheme.onTertiaryContainer
@@ -748,6 +833,7 @@ private fun PermissionBanner(
 @Composable
 private fun ReconnectBanner(
     onReconnect: () -> Unit,
+    onOpenSettings: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Surface(
@@ -755,30 +841,59 @@ private fun ReconnectBanner(
         shape = RoundedCornerShape(20.dp),
         color = MaterialTheme.colorScheme.tertiaryContainer,
     ) {
-        Row(
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                .padding(horizontal = 16.dp, vertical = 14.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Icon(
-                imageVector = Icons.Outlined.SyncProblem,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onTertiaryContainer,
-                modifier = Modifier.size(22.dp),
-            )
-            Text(
-                text = stringResource(R.string.style_listener_reconnecting),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                modifier = Modifier.weight(1f),
-            )
-            FilledTonalButton(
-                onClick = onReconnect,
-                modifier = Modifier.testTag("studio_reconnect_button"),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
-                Text(stringResource(R.string.action_reconnect), maxLines = 1)
+                Icon(
+                    imageVector = Icons.Outlined.SyncProblem,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.size(22.dp),
+                )
+                Column(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.style_listener_reconnecting),
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    )
+                    Text(
+                        text = stringResource(R.string.reconnect_banner_hint),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onTertiaryContainer.copy(alpha = 0.85f),
+                    )
+                }
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                FilledTonalButton(
+                    onClick = onReconnect,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("studio_reconnect_button"),
+                ) {
+                    Text(stringResource(R.string.action_reconnect), maxLines = 1)
+                }
+                OutlinedButton(
+                    onClick = onOpenSettings,
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("studio_open_access_button"),
+                ) {
+                    Text(stringResource(R.string.action_open_access), maxLines = 1)
+                }
             }
         }
     }

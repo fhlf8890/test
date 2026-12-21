@@ -42,6 +42,7 @@ class WidgetPreferences(private val context: Context) {
         val ARTIST_SIZE_SP = floatPreferencesKey("artist_size_sp")
         val FREE_WIDTH_CELLS = intPreferencesKey("free_width_cells")
         val FREE_HEIGHT_CELLS = intPreferencesKey("free_height_cells")
+        val WIDGET_ENABLED = booleanPreferencesKey("widget_enabled")
     }
 
     val settingsFlow: Flow<WidgetSettings> = context.widgetDataStore.data.map { prefs ->
@@ -64,6 +65,7 @@ class WidgetPreferences(private val context: Context) {
             artistSizeSp = (prefs[Keys.ARTIST_SIZE_SP] ?: 11.5f).coerceIn(9f, 18f),
             freeWidthCells = (prefs[Keys.FREE_WIDTH_CELLS] ?: 2).coerceIn(2, 5),
             freeHeightCells = (prefs[Keys.FREE_HEIGHT_CELLS] ?: 2).coerceIn(1, 5),
+            widgetEnabled = prefs[Keys.WIDGET_ENABLED] ?: true,
         )
     }
 
@@ -90,6 +92,7 @@ class WidgetPreferences(private val context: Context) {
                 artistSizeSp = (prefs[Keys.ARTIST_SIZE_SP] ?: 11.5f).coerceIn(9f, 18f),
                 freeWidthCells = (prefs[Keys.FREE_WIDTH_CELLS] ?: 2).coerceIn(2, 5),
                 freeHeightCells = (prefs[Keys.FREE_HEIGHT_CELLS] ?: 2).coerceIn(1, 5),
+                widgetEnabled = prefs[Keys.WIDGET_ENABLED] ?: true,
             )
             val updated = transform(current)
             prefs[Keys.THEME_PRESET] = updated.themePreset.id
@@ -110,6 +113,7 @@ class WidgetPreferences(private val context: Context) {
             prefs[Keys.ARTIST_SIZE_SP] = updated.artistSizeSp.coerceIn(9f, 18f)
             prefs[Keys.FREE_WIDTH_CELLS] = updated.freeWidthCells.coerceIn(2, 5)
             prefs[Keys.FREE_HEIGHT_CELLS] = updated.freeHeightCells.coerceIn(1, 5)
+            prefs[Keys.WIDGET_ENABLED] = updated.widgetEnabled
         }
     }
 }

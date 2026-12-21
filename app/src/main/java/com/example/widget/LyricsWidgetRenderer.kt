@@ -135,7 +135,7 @@ object LyricsWidgetRenderer {
         val manager = AppWidgetManager.getInstance(context)
         val colors = settings.themePreset.resolve(context, albumArtColors)
         val sweepProgress = resolveSweepProgress(playback, lyricsState, activeLineIndex, positionMs, settings)
-        val window = resolveLyricWindow(context, playback, lyricsState, activeLineIndex, hasNotificationAccess)
+        val window = resolveLyricWindow(context, playback, lyricsState, activeLineIndex, hasNotificationAccess, settings.widgetEnabled)
         val gravity = if (settings.textAlign == WidgetTextAlign.CENTER) Gravity.CENTER_HORIZONTAL else Gravity.START
         val currentSize = settings.fontScaleSp.coerceIn(12f, 22f)
         val nearSize = (currentSize - 3f).coerceAtLeast(10f)
@@ -338,8 +338,8 @@ object LyricsWidgetRenderer {
         views.setOnClickPendingIntent(R.id.widget_root, rootClickIntent(context, hasNotificationAccess, playback, 1000))
 
         bindAlbumArt(views, R.id.widget_album_art, settings.showAlbumArt, albumArt)
-        views.setTextViewText(R.id.widget_title, resolveTitle(context, playback))
-        views.setTextViewText(R.id.widget_artist, resolveSubtitle(playback, hasNotificationAccess))
+        views.setTextViewText(R.id.widget_title, resolveTitle(context, playback, settings.widgetEnabled))
+        views.setTextViewText(R.id.widget_artist, resolveSubtitle(context, playback, hasNotificationAccess, settings.widgetEnabled))
         views.setTextColor(R.id.widget_title, colors.primaryTextColor)
         views.setTextColor(R.id.widget_artist, colors.mutedTextColor)
         views.setTextViewTextSize(R.id.widget_title, TypedValue.COMPLEX_UNIT_SP, settings.titleSizeSp.coerceIn(11f, 22f))
@@ -359,7 +359,7 @@ object LyricsWidgetRenderer {
             views.setViewVisibility(R.id.widget_controls_container, View.GONE)
         }
 
-        val window = resolveLyricWindow(context, playback, lyricsState, activeLineIndex, hasNotificationAccess)
+        val window = resolveLyricWindow(context, playback, lyricsState, activeLineIndex, hasNotificationAccess, settings.widgetEnabled)
         val currentSize = settings.fontScaleSp.coerceIn(12f, 22f)
         val effectiveVisibleLines = when {
             minHeightDp < 100 -> 1
@@ -423,7 +423,7 @@ object LyricsWidgetRenderer {
 
         bindAlbumArt(views, R.id.mini_album_art, settings.showAlbumArt, albumArt)
 
-        val window = resolveLyricWindow(context, playback, lyricsState, activeLineIndex, hasNotificationAccess)
+        val window = resolveLyricWindow(context, playback, lyricsState, activeLineIndex, hasNotificationAccess, settings.widgetEnabled)
         val miniSizeSp = if (settings.lockTextSize) settings.fontScaleSp.coerceIn(12f, 22f) else settings.fontScaleSp.coerceIn(12f, 16f)
         val miniHideMeta = settings.lockTextSize && miniSizeSp >= 18f
         applySingleLineLyric(
@@ -476,7 +476,7 @@ object LyricsWidgetRenderer {
         )
         views.setOnClickPendingIntent(R.id.compact_widget_root, rootClickIntent(context, hasNotificationAccess, playback, 4000))
 
-        val window = resolveLyricWindow(context, playback, lyricsState, activeLineIndex, hasNotificationAccess)
+        val window = resolveLyricWindow(context, playback, lyricsState, activeLineIndex, hasNotificationAccess, settings.widgetEnabled)
         val compactSizeSp = if (settings.lockTextSize) settings.fontScaleSp.coerceIn(12f, 22f) else settings.fontScaleSp.coerceIn(12f, 15f)
         applySingleLineLyric(
             context, views, R.id.compact_lyric_current, R.id.compact_lyric_font_image,
@@ -520,8 +520,8 @@ object LyricsWidgetRenderer {
         views.setOnClickPendingIntent(R.id.stage_widget_root, rootClickIntent(context, hasNotificationAccess, playback, 5000))
 
         bindAlbumArt(views, R.id.stage_album_art, settings.showAlbumArt, albumArt)
-        views.setTextViewText(R.id.stage_title, resolveTitle(context, playback))
-        views.setTextViewText(R.id.stage_artist, resolveSubtitle(playback, hasNotificationAccess))
+        views.setTextViewText(R.id.stage_title, resolveTitle(context, playback, settings.widgetEnabled))
+        views.setTextViewText(R.id.stage_artist, resolveSubtitle(context, playback, hasNotificationAccess, settings.widgetEnabled))
         views.setTextColor(R.id.stage_title, colors.primaryTextColor)
         views.setTextColor(R.id.stage_artist, colors.mutedTextColor)
         views.setTextViewTextSize(R.id.stage_title, TypedValue.COMPLEX_UNIT_SP, settings.titleSizeSp.coerceIn(11f, 22f))
@@ -537,7 +537,7 @@ object LyricsWidgetRenderer {
         val availH = (heightDp - (if (settings.showControls) 168 else 112)).coerceAtLeast(120)
         val stageLines = 5
 
-        val window = resolveLyricWindow(context, playback, lyricsState, activeLineIndex, hasNotificationAccess)
+        val window = resolveLyricWindow(context, playback, lyricsState, activeLineIndex, hasNotificationAccess, settings.widgetEnabled)
         val gravity = if (settings.textAlign == WidgetTextAlign.CENTER) Gravity.CENTER_HORIZONTAL else Gravity.START
         val stageCurrentSize = (settings.fontScaleSp + 4f).coerceIn(16f, 26f)
 
@@ -632,10 +632,11 @@ object LyricsWidgetRenderer {
             )
             // Medium compact card (e.g., 2x2, 3x2, 4x2)
             heightDp < 165 -> {
-                val showHeader = if (largeFixed) widthDp >= 195 && heightDp >= 135 else true
+                val showHeader = if (largeFixed && settings.showControls) widthDp >= 195 && heightDp >= 135 else true
                 val showArt = if (largeFixed) settings.showAlbumArt && widthDp >= 195 else settings.showAlbumArt && widthDp >= 165
                 val availH = (heightDp - (if (showHeader) 58 else 20) - (if (settings.showProgressBar) 14 else 0)).coerceAtLeast(48)
                 val visibleLines = when {
+                    !settings.showControls -> 5
                     largeFixed && (widthDp < 210 || heightDp < 150) -> 1
                     heightDp >= 145 -> maxOf(settings.visibleLines, 3).coerceAtMost(5)
                     heightDp >= 125 -> minOf(settings.visibleLines, 3)
@@ -657,7 +658,7 @@ object LyricsWidgetRenderer {
             // Tall / roomy card (e.g., 3x3, 4x3)
             heightDp < 250 -> {
                 val availH = (heightDp - 66 - (if (settings.showControls) 56 else 0) - (if (settings.showProgressBar) 26 else 0)).coerceAtLeast(96)
-                val lines = if (availH >= 110) 5 else 3
+                val lines = if (!settings.showControls || availH >= 100) 5 else 3
                 FreeLayoutSpec(
                     showHeader = true,
                     showArt = settings.showAlbumArt && widthDp >= 160,
@@ -729,8 +730,8 @@ object LyricsWidgetRenderer {
         if (spec.showHeader) {
             views.setViewVisibility(R.id.free_header, View.VISIBLE)
             bindAlbumArt(views, R.id.free_album_art, spec.showArt, albumArt)
-            views.setTextViewText(R.id.free_title, resolveTitle(context, playback))
-            views.setTextViewText(R.id.free_artist, resolveSubtitle(playback, hasNotificationAccess))
+            views.setTextViewText(R.id.free_title, resolveTitle(context, playback, settings.widgetEnabled))
+            views.setTextViewText(R.id.free_artist, resolveSubtitle(context, playback, hasNotificationAccess, settings.widgetEnabled))
             views.setTextColor(R.id.free_title, colors.primaryTextColor)
             views.setTextColor(R.id.free_artist, colors.mutedTextColor)
             views.setTextViewTextSize(R.id.free_title, TypedValue.COMPLEX_UNIT_SP, settings.titleSizeSp.coerceIn(11f, 22f))
@@ -761,7 +762,7 @@ object LyricsWidgetRenderer {
         }
 
         // Adaptive lyrics area
-        val window = resolveLyricWindow(context, playback, lyricsState, activeLineIndex, hasNotificationAccess)
+        val window = resolveLyricWindow(context, playback, lyricsState, activeLineIndex, hasNotificationAccess, settings.widgetEnabled)
         val gravity = if (settings.textAlign == WidgetTextAlign.CENTER) Gravity.CENTER_HORIZONTAL else Gravity.START
         applyMultiLineLyrics(
             context, views,
@@ -1019,14 +1020,20 @@ object LyricsWidgetRenderer {
         }
     }
 
-    private fun resolveTitle(context: Context, playback: PlaybackSnapshot): String =
-        if (playback.hasActiveSession && playback.title.isNotBlank()) {
-            playback.title
-        } else {
-            context.getString(R.string.widget_idle_title)
+    private fun resolveTitle(context: Context, playback: PlaybackSnapshot, widgetEnabled: Boolean): String =
+        when {
+            !widgetEnabled -> context.getString(R.string.widget_paused_title)
+            playback.hasActiveSession && playback.title.isNotBlank() -> playback.title
+            else -> context.getString(R.string.widget_idle_title)
         }
 
-    private fun resolveSubtitle(playback: PlaybackSnapshot, hasNotificationAccess: Boolean): String = when {
+    private fun resolveSubtitle(
+        context: Context,
+        playback: PlaybackSnapshot,
+        hasNotificationAccess: Boolean,
+        widgetEnabled: Boolean,
+    ): String = when {
+        !widgetEnabled -> context.getString(R.string.widget_paused_subtitle)
         playback.isPreview -> "${playback.artist} · Preview"
         playback.hasActiveSession && playback.artist.isNotBlank() -> playback.artist
         !hasNotificationAccess -> "Tap to enable access"
@@ -1084,7 +1091,11 @@ object LyricsWidgetRenderer {
         lyricsState: LyricsLoadState,
         activeLineIndex: Int,
         hasNotificationAccess: Boolean,
+        widgetEnabled: Boolean,
     ): LyricWindow {
+        if (!widgetEnabled) {
+            return LyricWindow(current = context.getString(R.string.widget_paused_lyric))
+        }
         if (!playback.hasActiveSession) {
             return if (!hasNotificationAccess) {
                 LyricWindow(current = context.getString(R.string.widget_permission_lyric))

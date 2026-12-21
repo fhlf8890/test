@@ -11,7 +11,10 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.media.MediaMetadata
 import android.media.session.MediaController
+import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.provider.Settings
 import com.example.data.local.LyricsDatabase
@@ -74,6 +77,38 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
     private val _isListenerConnected = MutableStateFlow(LyricsNotificationListenerService.isConnected())
     val isListenerConnected: StateFlow<Boolean> = _isListenerConnected.asStateFlow()
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var sessionManager: MediaSessionManager? = null
+    private var directListenerRegistered: Boolean = false
+    @Volatile
+    private var directSessionAccessOk: Boolean = false
+    @Volatile
+    private var lastRebindAttemptMs: Long = 0L
+
+    private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
+        attachBestController(controllers, forceNotify = false)
+    }
+
+    private val controllerCallback = object : MediaController.Callback() {
+        override fun onMetadataChanged(metadata: MediaMetadata?) {
+            val pkg = activeController?.packageName.orEmpty()
+            this@PlaybackCoordinator.onMetadataChanged(metadata, pkg)
+        }
+
+        override fun onPlaybackStateChanged(state: PlaybackState?) {
+            val pkg = activeController?.packageName.orEmpty()
+            if (state?.state == PlaybackState.STATE_STOPPED || state?.state == PlaybackState.STATE_NONE) {
+                attachMediaSessions(forceNotify = true)
+            } else {
+                this@PlaybackCoordinator.onPlaybackStateChanged(state, pkg)
+            }
+        }
+
+        override fun onSessionDestroyed() {
+            attachMediaSessions(forceNotify = true)
+        }
+    }
+
     @Volatile
     private var activeController: MediaController? = null
     private var lastFetchedKey: String = ""
@@ -89,11 +124,15 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
 
     init {
         refreshPermissionState()
+        if (_hasNotificationAccess.value) {
+            attachMediaSessions(forceNotify = true, allowSystemRebind = true, reregister = true)
+        }
         startWatchdogIfNeeded()
         scope.launch {
             preferences.settingsFlow.collectLatest { updated ->
                 val offsetChanged = updated.syncOffsetMs != _settings.value.syncOffsetMs
                 val keepAliveChanged = updated.keepAliveEnabled != _settings.value.keepAliveEnabled
+                val enabledChanged = updated.widgetEnabled != _settings.value.widgetEnabled
                 val styleChanged = updated.copy(
                     syncOffsetMs = 0L,
                     keepAliveEnabled = true,
@@ -106,11 +145,30 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
                     freeHeightCells = 2,
                 )
                 _settings.value = updated
+                if (enabledChanged) {
+                    if (!updated.widgetEnabled) {
+                        stopTicker()
+                        watchdogJob?.cancel()
+                        fetchJob?.cancel()
+                        unregisterDirectSessions()
+                        LyricsSyncService.stop(appContext)
+                        pushFullWidgetUpdate()
+                    } else {
+                        refreshPermissionState()
+                        if (_hasNotificationAccess.value) {
+                            attachMediaSessions(forceNotify = true, allowSystemRebind = true, reregister = true)
+                        }
+                        startWatchdogIfNeeded()
+                        ensureBackgroundServiceState()
+                        pushFullWidgetUpdate()
+                    }
+                    return@collectLatest
+                }
                 if (keepAliveChanged) {
                     ensureBackgroundServiceState()
                     startWatchdogIfNeeded()
                 }
-                if (offsetChanged) {
+                if (offsetChanged && updated.widgetEnabled) {
                     recomputeAndSyncWidget(forceFull = false, forcePartial = true)
                 }
                 if (styleChanged) {
@@ -120,12 +178,23 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
         }
     }
 
+    private fun updateConnectionBadge() {
+        _isListenerConnected.value = LyricsNotificationListenerService.isConnected() || directSessionAccessOk
+    }
+
     fun refreshPermissionState() {
         val granted = isNotificationListenerEnabled(appContext)
         val changed = _hasNotificationAccess.value != granted
         _hasNotificationAccess.value = granted
-        _isListenerConnected.value = LyricsNotificationListenerService.isConnected()
+        if (!granted) {
+            directSessionAccessOk = false
+            unregisterDirectSessions()
+        }
+        updateConnectionBadge()
         if (changed) {
+            if (granted) {
+                attachMediaSessions(forceNotify = true, allowSystemRebind = true, reregister = true)
+            }
             pushFullWidgetUpdate()
         }
         ensureBackgroundServiceState()
@@ -133,27 +202,151 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
     }
 
     fun setListenerConnected(connected: Boolean) {
-        _isListenerConnected.value = connected
+        updateConnectionBadge()
         if (connected) {
             ensureBackgroundServiceState()
         }
     }
 
     /**
-     * Ensures the notification listener is bound and immediately re-queries active media sessions.
-     * Safe to call from Activity ON_RESUME, widget updates, button taps, and boot/update receivers.
+     * Attaches directly to MediaSessionManager whenever Notification Access is granted—
+     * even if the OS (especially MIUI/HyperOS after clearing Recents) hasn't finished
+     * rebinding NotificationListenerService.onListenerConnected() yet.
      */
-    fun forceReconnectAndResync() {
+    fun attachMediaSessions(
+        forceNotify: Boolean = false,
+        allowSystemRebind: Boolean = false,
+        reregister: Boolean = false,
+    ) {
+        if (!_settings.value.widgetEnabled || !_hasNotificationAccess.value) {
+            directSessionAccessOk = false
+            unregisterDirectSessions()
+            updateConnectionBadge()
+            return
+        }
+        val manager = sessionManager
+            ?: (appContext.getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager)
+            ?: return
+        sessionManager = manager
+        val component = ComponentName(appContext, LyricsNotificationListenerService::class.java)
+        try {
+            if (!directListenerRegistered || reregister) {
+                try {
+                    manager.removeOnActiveSessionsChangedListener(sessionsListener)
+                } catch (_: Exception) {
+                }
+                manager.addOnActiveSessionsChangedListener(sessionsListener, component, mainHandler)
+                directListenerRegistered = true
+            }
+            val controllers = manager.getActiveSessions(component)
+            directSessionAccessOk = true
+            updateConnectionBadge()
+            attachBestController(controllers, forceNotify = forceNotify)
+        } catch (_: SecurityException) {
+            directSessionAccessOk = false
+            directListenerRegistered = false
+            updateConnectionBadge()
+            if (allowSystemRebind && !LyricsNotificationListenerService.isConnected()) {
+                maybeRequestSystemRebind(force = false)
+            }
+        } catch (_: Exception) {
+            // Transient binder error — watchdog will retry shortly
+        }
+    }
+
+    private fun unregisterDirectSessions() {
+        try {
+            sessionManager?.removeOnActiveSessionsChangedListener(sessionsListener)
+        } catch (_: Exception) {
+        }
+        directListenerRegistered = false
+        try {
+            activeController?.unregisterCallback(controllerCallback)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun maybeRequestSystemRebind(force: Boolean) {
+        if (!isNotificationListenerEnabled(appContext)) return
+        val now = SystemClock.elapsedRealtime()
+        if (!force && now - lastRebindAttemptMs < 20_000L) return
+        lastRebindAttemptMs = now
+        LyricsNotificationListenerService.requestSystemRebind(appContext)
+    }
+
+    private fun attachBestController(controllers: List<MediaController>?, forceNotify: Boolean) {
+        val best = controllers
+            ?.sortedWith(
+                compareBy<MediaController>(
+                    { controller ->
+                        when (controller.playbackState?.state) {
+                            PlaybackState.STATE_PLAYING -> 0
+                            PlaybackState.STATE_BUFFERING -> 1
+                            PlaybackState.STATE_PAUSED -> 2
+                            PlaybackState.STATE_CONNECTING -> 3
+                            else -> 4
+                        }
+                    },
+                    { controller -> if (hasTrackMetadata(controller)) 0 else 1 },
+                )
+            )
+            ?.firstOrNull()
+
+        val sameToken = best != null && best.sessionToken == activeController?.sessionToken
+        if (sameToken && !forceNotify) {
+            onActiveControllerChanged(best)
+            return
+        }
+
+        try {
+            activeController?.unregisterCallback(controllerCallback)
+        } catch (_: Exception) {
+        }
+        activeController = best
+        if (best != null) {
+            try {
+                best.registerCallback(controllerCallback, mainHandler)
+            } catch (_: Exception) {
+            }
+        }
+        onActiveControllerChanged(best)
+    }
+
+    private fun hasTrackMetadata(controller: MediaController): Boolean {
+        val meta = controller.metadata ?: return false
+        val title = meta.getString(MediaMetadata.METADATA_KEY_TITLE)
+            ?: meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+        return !title.isNullOrBlank()
+    }
+
+    /**
+     * Ensures media sessions are attached directly and requests an OS rebind if the
+     * notification listener service was dropped after clearing Recents or battery optimization.
+     */
+    fun forceReconnectAndResync(userInitiated: Boolean = false) {
         refreshPermissionState()
+        if (!_settings.value.widgetEnabled) {
+            LyricsSyncService.stop(appContext)
+            pushFullWidgetUpdate()
+            return
+        }
         if (_hasNotificationAccess.value) {
-            LyricsNotificationListenerService.forceResync(appContext)
+            attachMediaSessions(
+                forceNotify = true,
+                allowSystemRebind = true,
+                reregister = true,
+            )
+            if (!LyricsNotificationListenerService.isConnected()) {
+                maybeRequestSystemRebind(force = userInitiated)
+            }
             ensureBackgroundServiceState()
         }
         pushFullWidgetUpdate()
     }
 
     fun ensureBackgroundServiceState() {
-        val shouldRun = _settings.value.keepAliveEnabled &&
+        val shouldRun = _settings.value.widgetEnabled &&
+            _settings.value.keepAliveEnabled &&
             _hasNotificationAccess.value &&
             (LyricsWidgetRenderer.hasAnyWidgets(appContext) || _playback.value.isPlaying)
 
@@ -173,16 +366,19 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
 
     private fun startWatchdogIfNeeded() {
         watchdogJob?.cancel()
-        if (!_hasNotificationAccess.value) return
+        if (!_settings.value.widgetEnabled || !_hasNotificationAccess.value) return
         watchdogJob = scope.launch {
             while (isActive) {
-                delay(4_500L)
-                val connected = LyricsNotificationListenerService.isConnected()
-                _isListenerConnected.value = connected
-                // Quietly nudge listener whenever unbound or when no live song is currently detected
-                if (!connected || (!_playback.value.isPlaying && previewTrack == null)) {
-                    LyricsNotificationListenerService.forceResync(appContext)
+                delay(5_000L)
+                val serviceConnected = LyricsNotificationListenerService.isConnected()
+                // Always try direct MediaSessionManager query if not connected or nothing is playing
+                if (!serviceConnected || !directSessionAccessOk || (!_playback.value.isPlaying && previewTrack == null)) {
+                    attachMediaSessions(forceNotify = false, allowSystemRebind = true, reregister = !directListenerRegistered)
                 }
+                if (!serviceConnected && !directSessionAccessOk) {
+                    maybeRequestSystemRebind(force = false)
+                }
+                updateConnectionBadge()
             }
         }
     }
@@ -198,6 +394,7 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
             _playback.value = PlaybackSnapshot(hasActiveSession = false)
             _albumArt.value = null
             _albumArtColors.value = null
+            com.example.widget.AlbumArtBackgroundRenderer.clearCache()
             lastArtBitmapId = 0
             _lyricsState.value = LyricsLoadState.Idle
             _activeLineIndex.value = -1
@@ -289,8 +486,10 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
         if (rawArt != null) {
             val hash = rawArt.generationId
             if (trackChanged || hash != lastArtBitmapId) {
-                // Keep widget bitmap compact (128x128) so Binder IPC stays ultra-fast
+                // Keep widget bitmap compact (128x128) so Binder IPC stays ultra-fast,
+                // while rendering crisp frosted Album Photo backgrounds from the full unrounded rawArt.
                 val rounded = createSafeRoundedBitmap(rawArt, 128, 18f)
+                com.example.widget.AlbumArtBackgroundRenderer.prepareFromRaw(rawArt, rounded.generationId)
                 _albumArt.value = rounded
                 _albumArtColors.value = AlbumArtPaletteExtractor.extract(rawArt)
                 lastArtBitmapId = hash
@@ -299,6 +498,7 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
         } else if (trackChanged && _albumArt.value != null) {
             _albumArt.value = null
             _albumArtColors.value = null
+            com.example.widget.AlbumArtBackgroundRenderer.clearCache()
             lastArtBitmapId = 0
             artChanged = true
         }
@@ -565,10 +765,11 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
      */
     private fun restartPrecisionTicker() {
         tickerJob?.cancel()
+        if (!_settings.value.widgetEnabled) return
         tickerJob = scope.launch {
             while (isActive) {
                 val snap = _playback.value
-                if (!snap.isPlaying) break
+                if (!snap.isPlaying || !_settings.value.widgetEnabled) break
 
                 val now = SystemClock.elapsedRealtime()
                 val offset = _settings.value.syncOffsetMs

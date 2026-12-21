@@ -296,6 +296,7 @@ data class WidgetSettings(
     val artistSizeSp: Float = 11.5f,
     val freeWidthCells: Int = 2,
     val freeHeightCells: Int = 2,
+    val widgetEnabled: Boolean = true,
 )
 
 object KaraokeTiming {

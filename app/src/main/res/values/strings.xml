@@ -83,6 +83,8 @@
     <string name="style_listener_reconnecting">Waiting to reconnect…</string>
     <string name="style_listener_no_access">Permission needed</string>
     <string name="action_reconnect">Reconnect</string>
+    <string name="action_open_access">Access settings</string>
+    <string name="reconnect_banner_hint">If it stays stuck after clearing Recents, toggle VerseBar OFF then ON in Notification access.</string>
     <string name="style_battery_title">Battery optimization</string>
     <string name="style_battery_desc">Set VerseBar to Unrestricted so your phone never stops the widget.</string>
     <string name="action_open_battery">Open settings</string>
@@ -96,4 +98,11 @@
     <string name="style_lock_text_size_desc">Won\'t shrink lyrics on smaller widgets like 2×2 or 4×1; adjusts layout to fit instead.</string>
     <string name="style_title_size">Title size</string>
     <string name="style_artist_size">Artist size</string>
+    <string name="live_sync_title">Live sync</string>
+    <string name="live_sync_on_desc">On · Syncing lyrics in real time</string>
+    <string name="live_sync_off_desc">Paused · Saving battery</string>
+    <string name="badge_paused">Paused</string>
+    <string name="widget_paused_title">VerseBar paused</string>
+    <string name="widget_paused_subtitle">Tap to resume</string>
+    <string name="widget_paused_lyric">Live sync is off to save battery</string>
 </resources>

@@ -340,8 +340,12 @@ private fun MainWidgetPreviewBody(
     val horizontalAlignment = if (settings.textAlign == WidgetTextAlign.CENTER) Alignment.CenterHorizontally else Alignment.Start
     val previewLines = resolvePreviewLines(playback, lyricsState, activeLineIndex, hasNotificationAccess)
     val lyricFont = resolveFontFamily(settings.fontOption)
-    val hideHeaderForLargeText = compactCard && settings.lockTextSize && settings.fontScaleSp >= 18f
-    val previewVisibleLines = if (hideHeaderForLargeText) 1 else settings.visibleLines
+    val hideHeaderForLargeText = compactCard && settings.lockTextSize && settings.fontScaleSp >= 18f && settings.showControls
+    val previewVisibleLines = when {
+        compactCard && !settings.showControls -> 5
+        hideHeaderForLargeText -> 1
+        else -> settings.visibleLines
+    }
     val photoBg = if (settings.themePreset.usesAlbumPhotoBg && albumArt != null) {
         com.example.widget.AlbumArtBackgroundRenderer.getBackground(
             albumArt,

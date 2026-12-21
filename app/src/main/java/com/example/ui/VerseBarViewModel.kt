@@ -65,11 +65,11 @@ class VerseBarViewModel(application: Application) : AndroidViewModel(application
     }
 
     fun onAppResumed() {
-        coordinator.forceReconnectAndResync()
+        coordinator.forceReconnectAndResync(userInitiated = false)
     }
 
     fun reconnectListener() {
-        coordinator.forceReconnectAndResync()
+        coordinator.forceReconnectAndResync(userInitiated = true)
     }
 
     fun togglePlayPause() = coordinator.togglePlayPause()
