@@ -1,15 +1,21 @@
 package com.example
 
+import android.Manifest
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.activity.viewModels
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Row
@@ -63,6 +69,7 @@ import com.example.ui.screens.StudioScreen
 import com.example.ui.screens.StyleScreen
 import com.example.ui.theme.VerseBarTheme
 import com.example.widget.CompactLyricsWidgetProvider
+import com.example.widget.FreeLyricsWidgetProvider
 import com.example.widget.LyricsWidgetProvider
 import com.example.widget.MiniLyricsWidgetProvider
 import com.example.widget.StageLyricsWidgetProvider
@@ -93,7 +100,8 @@ class MainActivity : ComponentActivity() {
                 VerseBarApp(
                     viewModel = viewModel,
                     onOpenNotificationSettings = { openNotificationAccessSettings() },
-                    onRequestPinWidget = { isMini -> requestPinWidget(isMini) },
+                    onOpenBatterySettings = { openBatterySettings() },
+                    onRequestPinWidget = { sizePreset -> requestPinWidget(sizePreset) },
                 )
             }
         }
@@ -106,6 +114,21 @@ class MainActivity : ComponentActivity() {
         startActivity(intent)
     }
 
+    private fun openBatterySettings() {
+        try {
+            val intent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS).apply {
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            val fallback = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                data = Uri.fromParts("package", packageName, null)
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(fallback)
+        }
+    }
+
     private fun requestPinWidget(sizePreset: WidgetSizePreset): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
         val appWidgetManager = AppWidgetManager.getInstance(this)
@@ -115,6 +138,7 @@ class MainActivity : ComponentActivity() {
             WidgetSizePreset.MINI -> MiniLyricsWidgetProvider::class.java
             WidgetSizePreset.MAIN -> LyricsWidgetProvider::class.java
             WidgetSizePreset.STAGE -> StageLyricsWidgetProvider::class.java
+            WidgetSizePreset.FREE -> FreeLyricsWidgetProvider::class.java
         }
         return appWidgetManager.requestPinAppWidget(ComponentName(this, targetClass), null, null)
     }
@@ -124,6 +148,7 @@ class MainActivity : ComponentActivity() {
 private fun VerseBarApp(
     viewModel: VerseBarViewModel,
     onOpenNotificationSettings: () -> Unit,
+    onOpenBatterySettings: () -> Unit,
     onRequestPinWidget: (WidgetSizePreset) -> Boolean,
 ) {
     val playback by viewModel.playback.collectAsStateWithLifecycle()
@@ -134,10 +159,31 @@ private fun VerseBarApp(
     val albumArt by viewModel.albumArt.collectAsStateWithLifecycle()
     val albumArtColors by viewModel.albumArtColors.collectAsStateWithLifecycle()
     val hasNotificationAccess by viewModel.hasNotificationAccess.collectAsStateWithLifecycle()
+    val isListenerConnected by viewModel.isListenerConnected.collectAsStateWithLifecycle()
     val cachedLibrary by viewModel.cachedLibrary.collectAsStateWithLifecycle()
     val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
     val searchState by viewModel.searchState.collectAsStateWithLifecycle()
     val readerTrack by viewModel.readerTrack.collectAsStateWithLifecycle()
+
+    val notifPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { _ ->
+        viewModel.reconnectListener()
+    }
+
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val handleToggleKeepAlive: (Boolean) -> Unit = { enabled ->
+        viewModel.updateSettings { it.copy(keepAliveEnabled = enabled) }
+        if (enabled && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.POST_NOTIFICATIONS,
+            ) == PackageManager.PERMISSION_GRANTED
+            if (!granted) {
+                notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+            }
+        }
+    }
 
     var currentTab by rememberSaveable { mutableStateOf(VerseBarTab.PLAYING) }
     val snackbarHostState = remember { SnackbarHostState() }
@@ -150,7 +196,7 @@ private fun VerseBarApp(
     DisposableEffect(lifecycleOwner) {
         val observer = LifecycleEventObserver { _, event ->
             if (event == Lifecycle.Event.ON_RESUME) {
-                viewModel.refreshPermissionState()
+                viewModel.onAppResumed()
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -242,7 +288,9 @@ private fun VerseBarApp(
                             albumArt = albumArt,
                             albumArtColors = albumArtColors,
                             hasNotificationAccess = hasNotificationAccess,
+                            isListenerConnected = isListenerConnected,
                             onGrantAccess = onOpenNotificationSettings,
+                            onReconnect = { viewModel.reconnectListener() },
                             onPinWidget = { handlePin(it) },
                             onStartPreview = { viewModel.startDemoPreview() },
                             onStopPreview = { viewModel.stopPreview() },
@@ -264,7 +312,11 @@ private fun VerseBarApp(
                             albumArt = albumArt,
                             albumArtColors = albumArtColors,
                             hasNotificationAccess = hasNotificationAccess,
+                            isListenerConnected = isListenerConnected,
                             onUpdateSettings = { viewModel.updateSettings(it) },
+                            onToggleKeepAlive = handleToggleKeepAlive,
+                            onReconnect = { viewModel.reconnectListener() },
+                            onOpenBatterySettings = onOpenBatterySettings,
                             onPrevious = { viewModel.skipPrevious() },
                             onPlayPause = { viewModel.togglePlayPause() },
                             onNext = { viewModel.skipNext() },

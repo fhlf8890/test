@@ -13,7 +13,7 @@ class LyricsWidgetProvider : AppWidgetProvider() {
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
-        PlaybackCoordinator.getInstance(context).pushWidgetUpdate()
+        PlaybackCoordinator.getInstance(context).forceReconnectAndResync()
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -24,5 +24,10 @@ class LyricsWidgetProvider : AppWidgetProvider() {
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
         PlaybackCoordinator.getInstance(context).pushWidgetUpdate()
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        PlaybackCoordinator.getInstance(context).ensureBackgroundServiceState()
     }
 }

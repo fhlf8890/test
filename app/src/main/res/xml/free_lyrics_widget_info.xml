@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<appwidget-provider xmlns:android="http://schemas.android.com/apk/res/android"
+    android:description="@string/widget_desc_free"
+    android:initialLayout="@layout/widget_lyrics_free"
+    android:minWidth="140dp"
+    android:minHeight="48dp"
+    android:minResizeWidth="96dp"
+    android:minResizeHeight="40dp"
+    android:maxResizeWidth="600dp"
+    android:maxResizeHeight="600dp"
+    android:previewImage="@drawable/img_studio_hero"
+    android:previewLayout="@layout/widget_lyrics_free"
+    android:resizeMode="horizontal|vertical"
+    android:targetCellWidth="4"
+    android:targetCellHeight="2"
+    android:updatePeriodMillis="0"
+    android:widgetCategory="home_screen" />

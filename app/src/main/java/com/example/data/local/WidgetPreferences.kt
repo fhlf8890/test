@@ -11,6 +11,7 @@ import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
 import com.example.data.model.AppFontOption
+import com.example.data.model.KaraokeDirection
 import com.example.data.model.WidgetSettings
 import com.example.data.model.WidgetTextAlign
 import com.example.data.model.WidgetThemePreset
@@ -33,6 +34,9 @@ class WidgetPreferences(private val context: Context) {
         val SHOW_ALBUM_ART = booleanPreferencesKey("show_album_art")
         val SHOW_PROGRESS = booleanPreferencesKey("show_progress")
         val SHOW_CONTROLS = booleanPreferencesKey("show_controls")
+        val KEEP_ALIVE_ENABLED = booleanPreferencesKey("keep_alive_enabled")
+        val KARAOKE_SWEEP_ENABLED = booleanPreferencesKey("karaoke_sweep_enabled")
+        val KARAOKE_DIRECTION = stringPreferencesKey("karaoke_direction")
     }
 
     val settingsFlow: Flow<WidgetSettings> = context.widgetDataStore.data.map { prefs ->
@@ -47,6 +51,9 @@ class WidgetPreferences(private val context: Context) {
             showAlbumArt = prefs[Keys.SHOW_ALBUM_ART] ?: true,
             showProgressBar = prefs[Keys.SHOW_PROGRESS] ?: true,
             showControls = prefs[Keys.SHOW_CONTROLS] ?: true,
+            keepAliveEnabled = prefs[Keys.KEEP_ALIVE_ENABLED] ?: true,
+            karaokeSweepEnabled = prefs[Keys.KARAOKE_SWEEP_ENABLED] ?: true,
+            karaokeDirection = KaraokeDirection.fromId(prefs[Keys.KARAOKE_DIRECTION]),
         )
     }
 
@@ -65,6 +72,9 @@ class WidgetPreferences(private val context: Context) {
                 showAlbumArt = prefs[Keys.SHOW_ALBUM_ART] ?: true,
                 showProgressBar = prefs[Keys.SHOW_PROGRESS] ?: true,
                 showControls = prefs[Keys.SHOW_CONTROLS] ?: true,
+                keepAliveEnabled = prefs[Keys.KEEP_ALIVE_ENABLED] ?: true,
+                karaokeSweepEnabled = prefs[Keys.KARAOKE_SWEEP_ENABLED] ?: true,
+                karaokeDirection = KaraokeDirection.fromId(prefs[Keys.KARAOKE_DIRECTION]),
             )
             val updated = transform(current)
             prefs[Keys.THEME_PRESET] = updated.themePreset.id
@@ -77,6 +87,9 @@ class WidgetPreferences(private val context: Context) {
             prefs[Keys.SHOW_ALBUM_ART] = updated.showAlbumArt
             prefs[Keys.SHOW_PROGRESS] = updated.showProgressBar
             prefs[Keys.SHOW_CONTROLS] = updated.showControls
+            prefs[Keys.KEEP_ALIVE_ENABLED] = updated.keepAliveEnabled
+            prefs[Keys.KARAOKE_SWEEP_ENABLED] = updated.karaokeSweepEnabled
+            prefs[Keys.KARAOKE_DIRECTION] = updated.karaokeDirection.id
         }
     }
 }

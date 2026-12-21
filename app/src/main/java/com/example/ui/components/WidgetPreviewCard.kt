@@ -74,6 +74,8 @@ fun WidgetPreviewCard(
     albumArtColors: ResolvedWidgetColors?,
     hasNotificationAccess: Boolean,
     sizePreset: WidgetSizePreset = WidgetSizePreset.MAIN,
+    freeWidthCells: Int = 4,
+    freeHeightCells: Int = 2,
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
@@ -81,6 +83,14 @@ fun WidgetPreviewCard(
 ) {
     val backdropTop = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.72f)
     val backdropBottom = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+    val sweepProgress = rememberSmoothLineProgress(
+        playback = playback,
+        lyricsState = lyricsState,
+        activeLineIndex = activeLineIndex,
+        positionMs = positionMs,
+        syncOffsetMs = settings.syncOffsetMs,
+        enabled = settings.karaokeSweepEnabled,
+    )
 
     Box(
         modifier = modifier
@@ -98,6 +108,7 @@ fun WidgetPreviewCard(
                 settings = settings,
                 albumArtColors = albumArtColors,
                 hasNotificationAccess = hasNotificationAccess,
+                sweepProgress = sweepProgress,
                 onPlayPause = onPlayPause,
             )
 
@@ -109,6 +120,7 @@ fun WidgetPreviewCard(
                 albumArt = albumArt,
                 albumArtColors = albumArtColors,
                 hasNotificationAccess = hasNotificationAccess,
+                sweepProgress = sweepProgress,
                 onPlayPause = onPlayPause,
             )
 
@@ -121,6 +133,7 @@ fun WidgetPreviewCard(
                 albumArt = albumArt,
                 albumArtColors = albumArtColors,
                 hasNotificationAccess = hasNotificationAccess,
+                sweepProgress = sweepProgress,
                 onPrevious = onPrevious,
                 onPlayPause = onPlayPause,
                 onNext = onNext,
@@ -135,10 +148,76 @@ fun WidgetPreviewCard(
                 albumArt = albumArt,
                 albumArtColors = albumArtColors,
                 hasNotificationAccess = hasNotificationAccess,
+                sweepProgress = sweepProgress,
                 onPrevious = onPrevious,
                 onPlayPause = onPlayPause,
                 onNext = onNext,
             )
+
+            WidgetSizePreset.FREE -> {
+                val widthFraction = when (freeWidthCells.coerceIn(2, 5)) {
+                    2 -> 0.56f
+                    3 -> 0.78f
+                    4 -> 0.94f
+                    else -> 1f
+                }
+                Box(
+                    modifier = Modifier.fillMaxWidth(widthFraction),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    when {
+                        freeHeightCells <= 1 && freeWidthCells <= 3 -> CompactWidgetPreviewBody(
+                            playback = playback,
+                            lyricsState = lyricsState,
+                            activeLineIndex = activeLineIndex,
+                            settings = settings,
+                            albumArtColors = albumArtColors,
+                            hasNotificationAccess = hasNotificationAccess,
+                            sweepProgress = sweepProgress,
+                            onPlayPause = onPlayPause,
+                        )
+                        freeHeightCells <= 1 -> MiniWidgetPreviewBody(
+                            playback = playback,
+                            lyricsState = lyricsState,
+                            activeLineIndex = activeLineIndex,
+                            settings = settings,
+                            albumArt = albumArt,
+                            albumArtColors = albumArtColors,
+                            hasNotificationAccess = hasNotificationAccess,
+                            sweepProgress = sweepProgress,
+                            onPlayPause = onPlayPause,
+                        )
+                        freeHeightCells <= 2 -> MainWidgetPreviewBody(
+                            playback = playback,
+                            lyricsState = lyricsState,
+                            activeLineIndex = activeLineIndex,
+                            positionMs = positionMs,
+                            settings = settings,
+                            albumArt = albumArt,
+                            albumArtColors = albumArtColors,
+                            hasNotificationAccess = hasNotificationAccess,
+                            sweepProgress = sweepProgress,
+                            onPrevious = onPrevious,
+                            onPlayPause = onPlayPause,
+                            onNext = onNext,
+                        )
+                        else -> StageWidgetPreviewBody(
+                            playback = playback,
+                            lyricsState = lyricsState,
+                            activeLineIndex = activeLineIndex,
+                            positionMs = positionMs,
+                            settings = settings,
+                            albumArt = albumArt,
+                            albumArtColors = albumArtColors,
+                            hasNotificationAccess = hasNotificationAccess,
+                            sweepProgress = sweepProgress,
+                            onPrevious = onPrevious,
+                            onPlayPause = onPlayPause,
+                            onNext = onNext,
+                        )
+                    }
+                }
+            }
         }
     }
 }
@@ -151,6 +230,7 @@ private fun CompactWidgetPreviewBody(
     settings: WidgetSettings,
     albumArtColors: ResolvedWidgetColors?,
     hasNotificationAccess: Boolean,
+    sweepProgress: Float,
     onPlayPause: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -177,12 +257,16 @@ private fun CompactWidgetPreviewBody(
             modifier = Modifier.weight(1f),
             label = "compact_lyric_line",
         ) { line ->
-            Text(
+            KaraokeLyricText(
                 text = line,
-                color = primaryColor,
-                fontFamily = resolveFontFamily(settings.fontOption),
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold,
+                progress = if (line == previewLines.current) sweepProgress else 0f,
+                direction = settings.karaokeDirection,
+                litColor = primaryColor,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontFamily = resolveFontFamily(settings.fontOption),
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Bold,
+                ),
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
@@ -216,6 +300,7 @@ private fun MainWidgetPreviewBody(
     albumArt: Bitmap?,
     albumArtColors: ResolvedWidgetColors?,
     hasNotificationAccess: Boolean,
+    sweepProgress: Float,
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
@@ -318,7 +403,22 @@ private fun MainWidgetPreviewBody(
                 },
                 label = "active_lyric_line",
             ) { currentLine ->
-                Text(currentLine, color = primaryColor, fontFamily = lyricFont, fontSize = settings.fontScaleSp.sp, lineHeight = (settings.fontScaleSp + 5f).sp, fontWeight = FontWeight.Bold, textAlign = textAlign, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
+                KaraokeLyricText(
+                    text = currentLine,
+                    progress = if (currentLine == previewLines.current) sweepProgress else 0f,
+                    direction = settings.karaokeDirection,
+                    litColor = primaryColor,
+                    style = MaterialTheme.typography.bodyLarge.copy(
+                        fontFamily = lyricFont,
+                        fontSize = settings.fontScaleSp.sp,
+                        lineHeight = (settings.fontScaleSp + 5f).sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    textAlign = textAlign,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
             if (settings.visibleLines >= 3 && !previewLines.next1.isNullOrBlank()) {
                 Text(previewLines.next1, color = mutedColor.copy(alpha = 0.72f), fontFamily = lyricFont, fontSize = (settings.fontScaleSp - 3f).coerceAtLeast(11f).sp, textAlign = textAlign, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
@@ -345,6 +445,7 @@ private fun StageWidgetPreviewBody(
     albumArt: Bitmap?,
     albumArtColors: ResolvedWidgetColors?,
     hasNotificationAccess: Boolean,
+    sweepProgress: Float,
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
@@ -420,7 +521,22 @@ private fun StageWidgetPreviewBody(
                 },
                 label = "stage_lyric_line",
             ) { currentLine ->
-                Text(currentLine, color = primaryColor, fontFamily = lyricFont, fontSize = stageSize.sp, lineHeight = (stageSize + 6f).sp, fontWeight = FontWeight.Bold, textAlign = textAlign, maxLines = 3, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
+                KaraokeLyricText(
+                    text = currentLine,
+                    progress = if (currentLine == previewLines.current) sweepProgress else 0f,
+                    direction = settings.karaokeDirection,
+                    litColor = primaryColor,
+                    style = MaterialTheme.typography.headlineSmall.copy(
+                        fontFamily = lyricFont,
+                        fontSize = stageSize.sp,
+                        lineHeight = (stageSize + 6f).sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    textAlign = textAlign,
+                    maxLines = 3,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
             }
             if (!previewLines.next1.isNullOrBlank()) {
                 Text(previewLines.next1, color = mutedColor.copy(alpha = 0.72f), fontFamily = lyricFont, fontSize = (stageSize - 4f).coerceAtLeast(12f).sp, textAlign = textAlign, maxLines = 2, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
@@ -485,6 +601,7 @@ private fun MiniWidgetPreviewBody(
     albumArt: Bitmap?,
     albumArtColors: ResolvedWidgetColors?,
     hasNotificationAccess: Boolean,
+    sweepProgress: Float,
     onPlayPause: () -> Unit,
 ) {
     val context = LocalContext.current
@@ -516,7 +633,19 @@ private fun MiniWidgetPreviewBody(
                 transitionSpec = { fadeIn() togetherWith fadeOut() },
                 label = "mini_lyric_line",
             ) { line ->
-                Text(line, color = primaryColor, fontFamily = resolveFontFamily(settings.fontOption), fontSize = 14.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                KaraokeLyricText(
+                    text = line,
+                    progress = if (line == previewLines.current) sweepProgress else 0f,
+                    direction = settings.karaokeDirection,
+                    litColor = primaryColor,
+                    style = MaterialTheme.typography.bodyMedium.copy(
+                        fontFamily = resolveFontFamily(settings.fontOption),
+                        fontSize = 14.sp,
+                        fontWeight = FontWeight.Bold,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
             }
             Text(
                 text = if (playback.hasActiveSession && playback.title.isNotBlank()) {

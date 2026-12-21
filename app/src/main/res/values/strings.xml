@@ -8,7 +8,14 @@
     <string name="widget_desc_compact">Minimal lyric line and play/pause button (3×1)</string>
     <string name="widget_name_stage">VerseBar Stage</string>
     <string name="widget_desc_stage">Large full-stage synced lyrics with timestamps (4×4)</string>
+    <string name="widget_name_free">VerseBar Free Resize</string>
+    <string name="widget_desc_free">Resize freely from tiny pill to full poster — layout adapts automatically</string>
     <string name="notification_listener_label">VerseBar Playback Listener</string>
+    <string name="sync_notif_channel_name">Live lyrics sync</string>
+    <string name="sync_notif_channel_desc">Keeps home screen lyrics synced smoothly even after closing the app</string>
+    <string name="sync_notif_idle_title">VerseBar active</string>
+    <string name="sync_notif_idle_body">Waiting for music playback</string>
+    <string name="sync_notif_live">Syncing lyrics</string>
 
     <string name="nav_studio">Playing</string>
     <string name="nav_style">Customize</string>
@@ -68,4 +75,21 @@
     <string name="style_saved_hint">Changes apply immediately to all VerseBar widgets.</string>
     <string name="pin_widget_unsupported">Touch and hold your home screen, then open Widgets → VerseBar.</string>
     <string name="pin_widget_requested">Widget prompt sent to your home screen.</string>
+    <string name="style_bg_title">Background sync</string>
+    <string name="style_keep_alive">Keep running after closing</string>
+    <string name="style_keep_alive_desc">Prevents lyrics from stopping when you clear VerseBar from recent apps.</string>
+    <string name="style_listener_status">Media listener</string>
+    <string name="style_listener_connected">Connected</string>
+    <string name="style_listener_reconnecting">Waiting to reconnect…</string>
+    <string name="style_listener_no_access">Permission needed</string>
+    <string name="action_reconnect">Reconnect</string>
+    <string name="style_battery_title">Battery optimization</string>
+    <string name="style_battery_desc">Set VerseBar to Unrestricted so your phone never stops the widget.</string>
+    <string name="action_open_battery">Open settings</string>
+    <string name="free_width_label">Width</string>
+    <string name="free_height_label">Height</string>
+    <string name="free_resize_hint">After adding, press &amp; hold the widget to drag any side freely.</string>
+    <string name="status_reconnecting">Reconnecting…</string>
+    <string name="style_karaoke_sweep">Lyric sweep animation</string>
+    <string name="style_karaoke_direction">Sweep direction</string>
 </resources>

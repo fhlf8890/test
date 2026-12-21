@@ -1,7 +1,9 @@
 package com.example.media
 
+import android.app.Notification
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.media.MediaMetadata
 import android.media.session.MediaController
 import android.media.session.MediaSessionManager
@@ -16,7 +18,7 @@ class LyricsNotificationListenerService : NotificationListenerService() {
     private var currentController: MediaController? = null
 
     private val sessionsListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
-        attachBestController(controllers)
+        attachBestController(controllers, forceNotify = false)
     }
 
     private val controllerCallback = object : MediaController.Callback() {
@@ -27,45 +29,72 @@ class LyricsNotificationListenerService : NotificationListenerService() {
 
         override fun onPlaybackStateChanged(state: PlaybackState?) {
             val pkg = currentController?.packageName.orEmpty()
-            PlaybackCoordinator.getInstance(applicationContext).onPlaybackStateChanged(state, pkg)
+            if (state?.state == PlaybackState.STATE_STOPPED || state?.state == PlaybackState.STATE_NONE) {
+                // Re-query in case another player took over before reporting empty state
+                queryActiveSessions(forceNotify = true)
+            } else {
+                PlaybackCoordinator.getInstance(applicationContext).onPlaybackStateChanged(state, pkg)
+            }
         }
 
         override fun onSessionDestroyed() {
-            queryActiveSessions()
+            queryActiveSessions(forceNotify = true)
         }
     }
 
     override fun onListenerConnected() {
         super.onListenerConnected()
-        PlaybackCoordinator.getInstance(applicationContext).refreshPermissionState()
-        registerSessionListener()
+        activeInstance = this
+        val coordinator = PlaybackCoordinator.getInstance(applicationContext)
+        coordinator.setListenerConnected(true)
+        coordinator.refreshPermissionState()
+        registerSessionListener(forceNotify = true)
+        coordinator.ensureBackgroundServiceState()
     }
 
     override fun onListenerDisconnected() {
         super.onListenerDisconnected()
+        if (activeInstance === this) activeInstance = null
         unregisterSessionListener()
-        PlaybackCoordinator.getInstance(applicationContext).refreshPermissionState()
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            try {
-                requestRebind(ComponentName(this, LyricsNotificationListenerService::class.java))
-            } catch (_: Exception) {
-            }
-        }
+        val coordinator = PlaybackCoordinator.getInstance(applicationContext)
+        coordinator.setListenerConnected(false)
+        coordinator.refreshPermissionState()
+        requestSystemRebind(applicationContext)
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        super.onTaskRemoved(rootIntent)
+        queryActiveSessions(forceNotify = true)
+        PlaybackCoordinator.getInstance(applicationContext).ensureBackgroundServiceState()
     }
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
-        // Re-check sessions if a media app starts posting notifications or controller became stale
-        if (currentController == null || currentController?.playbackState?.state != PlaybackState.STATE_PLAYING) {
-            queryActiveSessions()
+        val extras = sbn?.notification?.extras
+        val isMediaNotification = extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true ||
+            sbn?.notification?.category == Notification.CATEGORY_TRANSPORT
+
+        if (isMediaNotification ||
+            currentController == null ||
+            currentController?.playbackState?.state != PlaybackState.STATE_PLAYING
+        ) {
+            queryActiveSessions(forceNotify = isMediaNotification)
+        }
+    }
+
+    override fun onNotificationRemoved(sbn: StatusBarNotification?) {
+        if (sbn?.notification?.extras?.containsKey(Notification.EXTRA_MEDIA_SESSION) == true) {
+            queryActiveSessions(forceNotify = false)
         }
     }
 
     override fun onDestroy() {
+        if (activeInstance === this) activeInstance = null
         unregisterSessionListener()
+        PlaybackCoordinator.getInstance(applicationContext).setListenerConnected(false)
         super.onDestroy()
     }
 
-    private fun registerSessionListener() {
+    private fun registerSessionListener(forceNotify: Boolean) {
         val manager = getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager ?: return
         sessionManager = manager
         val component = ComponentName(this, LyricsNotificationListenerService::class.java)
@@ -73,7 +102,7 @@ class LyricsNotificationListenerService : NotificationListenerService() {
             manager.removeOnActiveSessionsChangedListener(sessionsListener)
             manager.addOnActiveSessionsChangedListener(sessionsListener, component)
             val controllers = manager.getActiveSessions(component)
-            attachBestController(controllers)
+            attachBestController(controllers, forceNotify = forceNotify)
         } catch (_: SecurityException) {
             PlaybackCoordinator.getInstance(applicationContext).refreshPermissionState()
         }
@@ -91,33 +120,40 @@ class LyricsNotificationListenerService : NotificationListenerService() {
         currentController = null
     }
 
-    private fun queryActiveSessions() {
-        val manager = sessionManager ?: (getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager) ?: return
+    internal fun queryActiveSessions(forceNotify: Boolean) {
+        val manager = sessionManager
+            ?: (getSystemService(Context.MEDIA_SESSION_SERVICE) as? MediaSessionManager)
+            ?: return
+        sessionManager = manager
         val component = ComponentName(this, LyricsNotificationListenerService::class.java)
         try {
-            attachBestController(manager.getActiveSessions(component))
+            attachBestController(manager.getActiveSessions(component), forceNotify = forceNotify)
         } catch (_: SecurityException) {
+            PlaybackCoordinator.getInstance(applicationContext).refreshPermissionState()
         }
     }
 
-    private fun attachBestController(controllers: List<MediaController>?) {
+    private fun attachBestController(controllers: List<MediaController>?, forceNotify: Boolean) {
+        // Ignore completely empty dummy sessions when real sessions with track metadata exist
         val best = controllers
             ?.sortedWith(
                 compareBy<MediaController>(
-                    {
-                        when (it.playbackState?.state) {
+                    { controller ->
+                        when (controller.playbackState?.state) {
                             PlaybackState.STATE_PLAYING -> 0
                             PlaybackState.STATE_BUFFERING -> 1
                             PlaybackState.STATE_PAUSED -> 2
-                            else -> 3
+                            PlaybackState.STATE_CONNECTING -> 3
+                            else -> 4
                         }
                     },
-                    { if (it.metadata != null) 0 else 1 },
+                    { controller -> if (hasTrackMetadata(controller)) 0 else 1 },
                 )
             )
             ?.firstOrNull()
 
-        if (best?.sessionToken == currentController?.sessionToken && best != null) {
+        val sameToken = best != null && best.sessionToken == currentController?.sessionToken
+        if (sameToken && !forceNotify) {
             PlaybackCoordinator.getInstance(applicationContext).onActiveControllerChanged(best)
             return
         }
@@ -127,7 +163,53 @@ class LyricsNotificationListenerService : NotificationListenerService() {
         } catch (_: Exception) {
         }
         currentController = best
-        best?.registerCallback(controllerCallback)
+        if (best != null) {
+            try {
+                best.registerCallback(controllerCallback)
+            } catch (_: Exception) {
+            }
+        }
         PlaybackCoordinator.getInstance(applicationContext).onActiveControllerChanged(best)
+    }
+
+    private fun hasTrackMetadata(controller: MediaController): Boolean {
+        val meta = controller.metadata ?: return false
+        val title = meta.getString(MediaMetadata.METADATA_KEY_TITLE)
+            ?: meta.getString(MediaMetadata.METADATA_KEY_DISPLAY_TITLE)
+        return !title.isNullOrBlank()
+    }
+
+    companion object {
+        @Volatile
+        private var activeInstance: LyricsNotificationListenerService? = null
+
+        fun isConnected(): Boolean = activeInstance != null
+
+        /**
+         * Immediately re-queries active media sessions if bound, or asks the OS to rebind the listener
+         * if it was killed/disconnected by Android battery management or task removal.
+         */
+        fun forceResync(context: Context) {
+            val instance = activeInstance
+            if (instance != null) {
+                instance.registerSessionListener(forceNotify = true)
+            } else if (PlaybackCoordinator.isNotificationListenerEnabled(context)) {
+                requestSystemRebind(context)
+            }
+        }
+
+        fun requestSystemRebind(context: Context) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                try {
+                    requestRebind(
+                        ComponentName(
+                            context.applicationContext,
+                            LyricsNotificationListenerService::class.java,
+                        )
+                    )
+                } catch (_: Exception) {
+                }
+            }
+        }
     }
 }

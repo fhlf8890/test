@@ -27,6 +27,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -53,6 +54,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.AppFontOption
+import com.example.data.model.KaraokeDirection
 import com.example.data.model.LyricsLoadState
 import com.example.data.model.PlaybackSnapshot
 import com.example.data.model.ResolvedWidgetColors
@@ -75,7 +77,11 @@ fun StyleScreen(
     albumArt: Bitmap?,
     albumArtColors: ResolvedWidgetColors?,
     hasNotificationAccess: Boolean,
+    isListenerConnected: Boolean,
     onUpdateSettings: ((WidgetSettings) -> WidgetSettings) -> Unit,
+    onToggleKeepAlive: (Boolean) -> Unit,
+    onReconnect: () -> Unit,
+    onOpenBatterySettings: () -> Unit,
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
@@ -351,6 +357,37 @@ fun StyleScreen(
                                     modifier = Modifier.testTag("opacity_slider"),
                                 )
                             }
+
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                            AndroidToggleRow(
+                                label = stringResource(R.string.style_karaoke_sweep),
+                                checked = settings.karaokeSweepEnabled,
+                                onCheckedChange = { v -> onUpdateSettings { it.copy(karaokeSweepEnabled = v) } },
+                                tag = "toggle_karaoke_sweep",
+                            )
+
+                            if (settings.karaokeSweepEnabled) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    Text(
+                                        text = stringResource(R.string.style_karaoke_direction),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                    )
+                                    val directions = KaraokeDirection.entries
+                                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                                        directions.forEachIndexed { idx, dir ->
+                                            SegmentedButton(
+                                                selected = settings.karaokeDirection == dir,
+                                                onClick = { onUpdateSettings { it.copy(karaokeDirection = dir) } },
+                                                shape = SegmentedButtonDefaults.itemShape(idx, directions.size),
+                                                modifier = Modifier.testTag("sweep_direction_${dir.id}"),
+                                            ) {
+                                                Text(dir.label, maxLines = 1)
+                                            }
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                 }
@@ -390,6 +427,135 @@ fun StyleScreen(
                                 onCheckedChange = { v -> onUpdateSettings { it.copy(showControls = v) } },
                                 tag = "toggle_controls",
                             )
+                        }
+                    }
+                }
+            }
+
+            // Background Sync & Reliability (keeps widget alive after swiping from Recents)
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        text = stringResource(R.string.style_bg_title),
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.padding(start = 4.dp),
+                    )
+                    Surface(
+                        shape = RoundedCornerShape(24.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Column(modifier = Modifier.padding(horizontal = 18.dp, vertical = 10.dp)) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clickable { onToggleKeepAlive(!settings.keepAliveEnabled) }
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 12.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.style_keep_alive),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.style_keep_alive_desc),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                Switch(
+                                    checked = settings.keepAliveEnabled,
+                                    onCheckedChange = onToggleKeepAlive,
+                                    thumbContent = {
+                                        Icon(
+                                            imageVector = if (settings.keepAliveEnabled) Icons.Rounded.Check else Icons.Rounded.Close,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(SwitchDefaults.IconSize),
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("toggle_keep_alive"),
+                                )
+                            }
+
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 12.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.style_listener_status),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = when {
+                                            !hasNotificationAccess -> stringResource(R.string.style_listener_no_access)
+                                            isListenerConnected -> stringResource(R.string.style_listener_connected)
+                                            else -> stringResource(R.string.style_listener_reconnecting)
+                                        },
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = if (hasNotificationAccess && isListenerConnected) {
+                                            MaterialTheme.colorScheme.primary
+                                        } else {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        },
+                                    )
+                                }
+                                FilledTonalButton(
+                                    onClick = onReconnect,
+                                    modifier = Modifier.testTag("style_reconnect_button"),
+                                ) {
+                                    Text(stringResource(R.string.action_reconnect), maxLines = 1)
+                                }
+                            }
+
+                            HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 12.dp),
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.style_battery_title),
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.style_battery_desc),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                AssistChip(
+                                    onClick = onOpenBatterySettings,
+                                    label = { Text(stringResource(R.string.action_open_battery), maxLines = 1) },
+                                    modifier = Modifier.testTag("open_battery_settings_button"),
+                                )
+                            }
                         }
                     }
                 }

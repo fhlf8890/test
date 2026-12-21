@@ -17,11 +17,14 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.NotificationsActive
+import androidx.compose.material.icons.outlined.SyncProblem
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.FastForward
 import androidx.compose.material.icons.rounded.FastRewind
@@ -34,14 +37,13 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LargeTopAppBar
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.SegmentedButton
-import androidx.compose.material3.SegmentedButtonDefaults
-import androidx.compose.material3.SingleChoiceSegmentedButtonRow
+import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBarDefaults
@@ -67,9 +69,12 @@ import com.example.data.model.ResolvedWidgetColors
 import com.example.data.model.WidgetSettings
 import com.example.data.model.WidgetSizePreset
 import com.example.data.parser.LrcParser
+import com.example.ui.components.KaraokeLyricText
 import com.example.ui.components.WidgetPreviewCard
+import com.example.ui.components.rememberSmoothLineProgress
 import com.example.ui.theme.StatusGreen
 import java.util.Locale
+import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -82,7 +87,9 @@ fun StudioScreen(
     albumArt: Bitmap?,
     albumArtColors: ResolvedWidgetColors?,
     hasNotificationAccess: Boolean,
+    isListenerConnected: Boolean,
     onGrantAccess: () -> Unit,
+    onReconnect: () -> Unit,
     onPinWidget: (WidgetSizePreset) -> Unit,
     onStartPreview: () -> Unit,
     onStopPreview: () -> Unit,
@@ -95,7 +102,17 @@ fun StudioScreen(
     modifier: Modifier = Modifier,
 ) {
     var selectedSize by remember { mutableStateOf(WidgetSizePreset.MAIN) }
+    var freeWidthCells by remember { mutableStateOf(4) }
+    var freeHeightCells by remember { mutableStateOf(2) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
+    val sweepProgress = rememberSmoothLineProgress(
+        playback = playback,
+        lyricsState = lyricsState,
+        activeLineIndex = activeLineIndex,
+        positionMs = positionMs,
+        syncOffsetMs = settings.syncOffsetMs,
+        enabled = settings.karaokeSweepEnabled,
+    )
 
     Column(
         modifier = modifier
@@ -113,6 +130,7 @@ fun StudioScreen(
             actions = {
                 StatusBadge(
                     isConnected = hasNotificationAccess,
+                    isBound = isListenerConnected,
                     isPreview = playback.isPreview,
                     isPlaying = playback.isPlaying,
                     modifier = Modifier.padding(end = 16.dp),
@@ -140,26 +158,36 @@ fun StudioScreen(
                 }
             }
 
-            // 4-size widget preview switcher (Compact, Mini, Lyrics, Stage)
+            // Reconnect banner if access is granted but OS temporarily detached the listener
             item {
-                val sizes = WidgetSizePreset.entries
-                SingleChoiceSegmentedButtonRow(
+                AnimatedVisibility(visible = hasNotificationAccess && !isListenerConnected && !playback.isPreview) {
+                    ReconnectBanner(
+                        onReconnect = onReconnect,
+                        modifier = Modifier.fillMaxWidth(),
+                    )
+                }
+            }
+
+            // 5-size widget switcher (Compact, Mini, Lyrics, Stage, Free)
+            item {
+                LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("widget_size_switcher"),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    sizes.forEachIndexed { idx, preset ->
-                        SegmentedButton(
+                    items(WidgetSizePreset.entries) { preset ->
+                        FilterChip(
                             selected = selectedSize == preset,
                             onClick = { selectedSize = preset },
-                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = sizes.size),
+                            label = {
+                                Text(
+                                    text = if (preset == WidgetSizePreset.FREE) preset.label else preset.dimensions,
+                                    maxLines = 1,
+                                )
+                            },
                             modifier = Modifier.testTag("preview_toggle_${preset.id}"),
-                        ) {
-                            Text(
-                                text = preset.dimensions,
-                                maxLines = 1,
-                            )
-                        }
+                        )
                     }
                 }
             }
@@ -176,10 +204,75 @@ fun StudioScreen(
                     albumArtColors = albumArtColors,
                     hasNotificationAccess = hasNotificationAccess,
                     sizePreset = selectedSize,
+                    freeWidthCells = freeWidthCells,
+                    freeHeightCells = freeHeightCells,
                     onPrevious = onPrevious,
                     onPlayPause = onPlayPause,
                     onNext = onNext,
                 )
+            }
+
+            // Interactive Width/Height sliders when previewing the Free Resize widget
+            if (selectedSize == WidgetSizePreset.FREE) {
+                item {
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.free_width_label),
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                                Text(
+                                    text = "$freeWidthCells cells",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            Slider(
+                                value = freeWidthCells.toFloat(),
+                                onValueChange = { freeWidthCells = it.roundToInt().coerceIn(2, 5) },
+                                valueRange = 2f..5f,
+                                steps = 2,
+                                modifier = Modifier.testTag("free_width_slider"),
+                            )
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.free_height_label),
+                                    style = MaterialTheme.typography.labelLarge,
+                                )
+                                Text(
+                                    text = "$freeHeightCells cells",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.primary,
+                                )
+                            }
+                            Slider(
+                                value = freeHeightCells.toFloat(),
+                                onValueChange = { freeHeightCells = it.roundToInt().coerceIn(1, 5) },
+                                valueRange = 1f..5f,
+                                steps = 3,
+                                modifier = Modifier.testTag("free_height_slider"),
+                            )
+                            Text(
+                                text = stringResource(R.string.free_resize_hint),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
             }
 
             // Primary Action Pills
@@ -499,18 +592,24 @@ fun StudioScreen(
                                         },
                                     )
                                 }
-                                Text(
-                                    text = line.text,
-                                    style = MaterialTheme.typography.bodyLarge.copy(
-                                        fontWeight = if (isActive) FontWeight.SemiBold else FontWeight.Normal,
-                                    ),
-                                    color = if (isActive) {
-                                        MaterialTheme.colorScheme.onPrimaryContainer
-                                    } else {
-                                        MaterialTheme.colorScheme.onSurfaceVariant
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                )
+                                if (isActive) {
+                                    KaraokeLyricText(
+                                        text = line.text,
+                                        progress = sweepProgress,
+                                        direction = settings.karaokeDirection,
+                                        litColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                                        dimColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.38f),
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                } else {
+                                    Text(
+                                        text = line.text,
+                                        style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.Normal),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                }
                             }
                         }
                     }
@@ -525,33 +624,38 @@ fun StudioScreen(
 @Composable
 private fun StatusBadge(
     isConnected: Boolean,
+    isBound: Boolean,
     isPreview: Boolean,
     isPlaying: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val label = when {
         isPreview -> stringResource(R.string.badge_preview)
-        isConnected && isPlaying -> stringResource(R.string.badge_live)
-        isConnected -> "Ready"
-        else -> "Setup"
+        !isConnected -> "Setup"
+        isConnected && !isBound -> stringResource(R.string.status_reconnecting)
+        isPlaying -> stringResource(R.string.badge_live)
+        else -> "Ready"
     }
     val containerColor = when {
         isPreview -> MaterialTheme.colorScheme.secondaryContainer
-        isConnected && isPlaying -> StatusGreen.copy(alpha = 0.16f)
-        isConnected -> MaterialTheme.colorScheme.primaryContainer
-        else -> MaterialTheme.colorScheme.errorContainer
+        !isConnected -> MaterialTheme.colorScheme.errorContainer
+        isConnected && !isBound -> MaterialTheme.colorScheme.tertiaryContainer
+        isPlaying -> StatusGreen.copy(alpha = 0.16f)
+        else -> MaterialTheme.colorScheme.primaryContainer
     }
     val dotColor = when {
         isPreview -> MaterialTheme.colorScheme.secondary
-        isConnected && isPlaying -> StatusGreen
-        isConnected -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.error
+        !isConnected -> MaterialTheme.colorScheme.error
+        isConnected && !isBound -> MaterialTheme.colorScheme.tertiary
+        isPlaying -> StatusGreen
+        else -> MaterialTheme.colorScheme.primary
     }
     val contentColor = when {
         isPreview -> MaterialTheme.colorScheme.onSecondaryContainer
-        isConnected && isPlaying -> MaterialTheme.colorScheme.onSurface
-        isConnected -> MaterialTheme.colorScheme.onPrimaryContainer
-        else -> MaterialTheme.colorScheme.onErrorContainer
+        !isConnected -> MaterialTheme.colorScheme.onErrorContainer
+        isConnected && !isBound -> MaterialTheme.colorScheme.onTertiaryContainer
+        isPlaying -> MaterialTheme.colorScheme.onSurface
+        else -> MaterialTheme.colorScheme.onPrimaryContainer
     }
 
     Row(
@@ -626,6 +730,45 @@ private fun PermissionBanner(
                     .testTag("grant_notification_access_button"),
             ) {
                 Text(stringResource(R.string.action_grant_access))
+            }
+        }
+    }
+}
+
+@Composable
+private fun ReconnectBanner(
+    onReconnect: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(20.dp),
+        color = MaterialTheme.colorScheme.tertiaryContainer,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.SyncProblem,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier.size(22.dp),
+            )
+            Text(
+                text = stringResource(R.string.style_listener_reconnecting),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier.weight(1f),
+            )
+            FilledTonalButton(
+                onClick = onReconnect,
+                modifier = Modifier.testTag("studio_reconnect_button"),
+            ) {
+                Text(stringResource(R.string.action_reconnect), maxLines = 1)
             }
         }
     }

@@ -7,12 +7,13 @@ import android.os.Bundle
 import com.example.media.PlaybackCoordinator
 
 class StageLyricsWidgetProvider : AppWidgetProvider() {
+
     override fun onUpdate(
         context: Context,
         appWidgetManager: AppWidgetManager,
         appWidgetIds: IntArray,
     ) {
-        PlaybackCoordinator.getInstance(context).pushWidgetUpdate()
+        PlaybackCoordinator.getInstance(context).forceReconnectAndResync()
     }
 
     override fun onAppWidgetOptionsChanged(
@@ -23,5 +24,10 @@ class StageLyricsWidgetProvider : AppWidgetProvider() {
     ) {
         super.onAppWidgetOptionsChanged(context, appWidgetManager, appWidgetId, newOptions)
         PlaybackCoordinator.getInstance(context).pushWidgetUpdate()
+    }
+
+    override fun onDisabled(context: Context) {
+        super.onDisabled(context)
+        PlaybackCoordinator.getInstance(context).ensureBackgroundServiceState()
     }
 }

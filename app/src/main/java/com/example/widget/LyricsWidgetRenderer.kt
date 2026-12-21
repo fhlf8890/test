@@ -16,6 +16,8 @@ import android.widget.RemoteViews
 import com.example.MainActivity
 import com.example.R
 import com.example.data.model.AppFontOption
+import com.example.data.model.KaraokeDirection
+import com.example.data.model.KaraokeTiming
 import com.example.data.model.LyricsLoadState
 import com.example.data.model.PlaybackSnapshot
 import com.example.data.model.ResolvedWidgetColors
@@ -45,6 +47,7 @@ object LyricsWidgetRenderer {
     ) {
         val manager = AppWidgetManager.getInstance(context)
         val colors = settings.themePreset.resolve(context, albumArtColors)
+        val sweepProgress = resolveSweepProgress(playback, lyricsState, activeLineIndex, positionMs, settings)
 
         manager.getAppWidgetIds(ComponentName(context, LyricsWidgetProvider::class.java)).forEach { appWidgetId ->
             val minHeightDp = manager.getAppWidgetOptions(appWidgetId)
@@ -53,7 +56,7 @@ object LyricsWidgetRenderer {
                 appWidgetId,
                 buildMainWidget(
                     context, playback, lyricsState, activeLineIndex, positionMs,
-                    settings, colors, albumArt, hasNotificationAccess, minHeightDp,
+                    settings, colors, albumArt, hasNotificationAccess, minHeightDp, sweepProgress,
                 ),
             )
         }
@@ -63,7 +66,7 @@ object LyricsWidgetRenderer {
                 appWidgetId,
                 buildMiniWidget(
                     context, playback, lyricsState, activeLineIndex,
-                    settings, colors, albumArt, hasNotificationAccess,
+                    settings, colors, albumArt, hasNotificationAccess, sweepProgress,
                 ),
             )
         }
@@ -73,7 +76,7 @@ object LyricsWidgetRenderer {
                 appWidgetId,
                 buildCompactWidget(
                     context, playback, lyricsState, activeLineIndex,
-                    settings, colors, hasNotificationAccess,
+                    settings, colors, hasNotificationAccess, sweepProgress,
                 ),
             )
         }
@@ -83,10 +86,37 @@ object LyricsWidgetRenderer {
                 appWidgetId,
                 buildStageWidget(
                     context, playback, lyricsState, activeLineIndex, positionMs,
-                    settings, colors, albumArt, hasNotificationAccess,
+                    settings, colors, albumArt, hasNotificationAccess, sweepProgress,
                 ),
             )
         }
+
+        manager.getAppWidgetIds(ComponentName(context, FreeLyricsWidgetProvider::class.java)).forEach { appWidgetId ->
+            val options = manager.getAppWidgetOptions(appWidgetId)
+            val widthDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250) ?: 250
+            val heightDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 140)
+                ?.takeIf { it > 0 }
+                ?: (options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 140) ?: 140)
+            manager.updateAppWidget(
+                appWidgetId,
+                buildFreeWidget(
+                    context, playback, lyricsState, activeLineIndex, positionMs,
+                    settings, colors, albumArt, hasNotificationAccess, widthDp, heightDp, sweepProgress,
+                ),
+            )
+        }
+    }
+
+    fun hasAnyWidgets(context: Context): Boolean {
+        val manager = AppWidgetManager.getInstance(context)
+        val providers = listOf(
+            LyricsWidgetProvider::class.java,
+            MiniLyricsWidgetProvider::class.java,
+            CompactLyricsWidgetProvider::class.java,
+            StageLyricsWidgetProvider::class.java,
+            FreeLyricsWidgetProvider::class.java,
+        )
+        return providers.any { manager.getAppWidgetIds(ComponentName(context, it)).isNotEmpty() }
     }
 
     /**
@@ -104,6 +134,7 @@ object LyricsWidgetRenderer {
     ) {
         val manager = AppWidgetManager.getInstance(context)
         val colors = settings.themePreset.resolve(context, albumArtColors)
+        val sweepProgress = resolveSweepProgress(playback, lyricsState, activeLineIndex, positionMs, settings)
         val window = resolveLyricWindow(context, playback, lyricsState, activeLineIndex, hasNotificationAccess)
         val gravity = if (settings.textAlign == WidgetTextAlign.CENTER) Gravity.CENTER_HORIZONTAL else Gravity.START
         val currentSize = settings.fontScaleSp.coerceIn(12f, 22f)
@@ -139,6 +170,8 @@ object LyricsWidgetRenderer {
                 textAlign = settings.textAlign,
                 gravity = gravity,
                 colors = colors,
+                sweepProgress = sweepProgress,
+                sweepDirection = settings.karaokeDirection,
             )
             if (settings.showProgressBar && playback.hasActiveSession && playback.durationMs > 0L) {
                 partial.setProgressBar(R.id.widget_progress, 100, progress, false)
@@ -156,6 +189,8 @@ object LyricsWidgetRenderer {
                 text = window.current,
                 fontOption = settings.fontOption,
                 colors = colors,
+                sweepProgress = sweepProgress,
+                sweepDirection = settings.karaokeDirection,
             )
             manager.partiallyUpdateAppWidget(appWidgetId, partial)
         }
@@ -170,6 +205,8 @@ object LyricsWidgetRenderer {
                 text = window.current,
                 fontOption = settings.fontOption,
                 colors = colors,
+                sweepProgress = sweepProgress,
+                sweepDirection = settings.karaokeDirection,
             )
             manager.partiallyUpdateAppWidget(appWidgetId, partial)
         }
@@ -198,11 +235,53 @@ object LyricsWidgetRenderer {
                 textAlign = settings.textAlign,
                 gravity = gravity,
                 colors = colors,
+                sweepProgress = sweepProgress,
+                sweepDirection = settings.karaokeDirection,
             )
             if (settings.showProgressBar && playback.hasActiveSession && playback.durationMs > 0L) {
                 partial.setProgressBar(R.id.stage_progress, 100, progress, false)
                 partial.setTextViewText(R.id.stage_time_pos, LrcParser.formatTime(positionMs))
                 partial.setTextViewText(R.id.stage_time_dur, LrcParser.formatTime(playback.durationMs))
+            }
+            manager.partiallyUpdateAppWidget(appWidgetId, partial)
+        }
+
+        // Free Resize (adapts line count & font size to dragged width/height)
+        manager.getAppWidgetIds(ComponentName(context, FreeLyricsWidgetProvider::class.java)).forEach { appWidgetId ->
+            val options = manager.getAppWidgetOptions(appWidgetId)
+            val widthDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_WIDTH, 250) ?: 250
+            val heightDp = options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MAX_HEIGHT, 140)
+                ?.takeIf { it > 0 }
+                ?: (options?.getInt(AppWidgetManager.OPTION_APPWIDGET_MIN_HEIGHT, 140) ?: 140)
+            val spec = computeFreeLayoutSpec(widthDp, heightDp, settings)
+            val partial = RemoteViews(context.packageName, R.layout.widget_lyrics_free)
+            applyMultiLineLyrics(
+                context, partial,
+                containerId = R.id.free_lyrics_container,
+                imageId = R.id.free_lyrics_font_image,
+                prev2Id = R.id.free_lyric_prev2,
+                prev1Id = R.id.free_lyric_prev1,
+                currentId = R.id.free_lyric_current,
+                next1Id = R.id.free_lyric_next1,
+                next2Id = R.id.free_lyric_next2,
+                window = window,
+                effectiveVisibleLines = spec.visibleLines,
+                fontOption = settings.fontOption,
+                currentSize = spec.currentSizeSp,
+                nearSize = (spec.currentSizeSp - 3.5f).coerceAtLeast(10f),
+                farSize = (spec.currentSizeSp - 5f).coerceAtLeast(9.5f),
+                textAlign = settings.textAlign,
+                gravity = gravity,
+                colors = colors,
+                sweepProgress = sweepProgress,
+                sweepDirection = settings.karaokeDirection,
+            )
+            if (spec.showProgress && settings.showProgressBar && playback.hasActiveSession && playback.durationMs > 0L) {
+                partial.setProgressBar(R.id.free_progress, 100, progress, false)
+                if (spec.showTimestamps) {
+                    partial.setTextViewText(R.id.free_time_pos, LrcParser.formatTime(positionMs))
+                    partial.setTextViewText(R.id.free_time_dur, LrcParser.formatTime(playback.durationMs))
+                }
             }
             manager.partiallyUpdateAppWidget(appWidgetId, partial)
         }
@@ -219,6 +298,7 @@ object LyricsWidgetRenderer {
         albumArt: Bitmap?,
         hasNotificationAccess: Boolean,
         minHeightDp: Int,
+        sweepProgress: Float,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_lyrics_main)
         val alphaInt = (settings.backgroundOpacity.coerceIn(0.45f, 1f) * 255).toInt()
@@ -274,6 +354,8 @@ object LyricsWidgetRenderer {
             textAlign = settings.textAlign,
             gravity = gravity,
             colors = colors,
+            sweepProgress = sweepProgress,
+            sweepDirection = settings.karaokeDirection,
         )
 
         bindProgress(views, R.id.widget_progress, settings.showProgressBar, playback, positionMs, colors)
@@ -289,6 +371,7 @@ object LyricsWidgetRenderer {
         colors: ResolvedWidgetColors,
         albumArt: Bitmap?,
         hasNotificationAccess: Boolean,
+        sweepProgress: Float,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_lyrics_mini)
         val alphaInt = (settings.backgroundOpacity.coerceIn(0.45f, 1f) * 255).toInt()
@@ -300,7 +383,10 @@ object LyricsWidgetRenderer {
         bindAlbumArt(views, R.id.mini_album_art, settings.showAlbumArt, albumArt)
 
         val window = resolveLyricWindow(context, playback, lyricsState, activeLineIndex, hasNotificationAccess)
-        applySingleLineLyric(context, views, R.id.mini_lyric_current, R.id.mini_lyric_font_image, window.current, settings.fontOption, colors)
+        applySingleLineLyric(
+            context, views, R.id.mini_lyric_current, R.id.mini_lyric_font_image,
+            window.current, settings.fontOption, colors, sweepProgress, settings.karaokeDirection,
+        )
 
         val meta = if (playback.hasActiveSession && playback.title.isNotBlank()) {
             listOf(playback.title, playback.artist).filter { it.isNotBlank() }.joinToString(" · ")
@@ -325,6 +411,7 @@ object LyricsWidgetRenderer {
         settings: WidgetSettings,
         colors: ResolvedWidgetColors,
         hasNotificationAccess: Boolean,
+        sweepProgress: Float,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_lyrics_compact)
         val alphaInt = (settings.backgroundOpacity.coerceIn(0.45f, 1f) * 255).toInt()
@@ -334,7 +421,10 @@ object LyricsWidgetRenderer {
         views.setOnClickPendingIntent(R.id.compact_widget_root, rootClickIntent(context, hasNotificationAccess, playback, 4000))
 
         val window = resolveLyricWindow(context, playback, lyricsState, activeLineIndex, hasNotificationAccess)
-        applySingleLineLyric(context, views, R.id.compact_lyric_current, R.id.compact_lyric_font_image, window.current, settings.fontOption, colors)
+        applySingleLineLyric(
+            context, views, R.id.compact_lyric_current, R.id.compact_lyric_font_image,
+            window.current, settings.fontOption, colors, sweepProgress, settings.karaokeDirection,
+        )
 
         views.setImageViewResource(R.id.compact_btn_play_pause, if (playback.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play)
         views.setInt(R.id.compact_play_bg, "setColorFilter", colors.accentColor)
@@ -353,6 +443,7 @@ object LyricsWidgetRenderer {
         colors: ResolvedWidgetColors,
         albumArt: Bitmap?,
         hasNotificationAccess: Boolean,
+        sweepProgress: Float,
     ): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_lyrics_stage)
         val alphaInt = (settings.backgroundOpacity.coerceIn(0.45f, 1f) * 255).toInt()
@@ -389,6 +480,8 @@ object LyricsWidgetRenderer {
             textAlign = settings.textAlign,
             gravity = gravity,
             colors = colors,
+            sweepProgress = sweepProgress,
+            sweepDirection = settings.karaokeDirection,
         )
 
         if (settings.showProgressBar && playback.hasActiveSession && playback.durationMs > 0L) {
@@ -422,6 +515,205 @@ object LyricsWidgetRenderer {
         return views
     }
 
+    private data class FreeLayoutSpec(
+        val showHeader: Boolean,
+        val showArt: Boolean,
+        val showPillPlay: Boolean,
+        val showHeaderPlay: Boolean,
+        val showBottomControls: Boolean,
+        val showProgress: Boolean,
+        val showTimestamps: Boolean,
+        val visibleLines: Int,
+        val currentSizeSp: Float,
+    )
+
+    private fun computeFreeLayoutSpec(
+        widthDp: Int,
+        heightDp: Int,
+        settings: WidgetSettings,
+    ): FreeLayoutSpec {
+        val baseSize = settings.fontScaleSp.coerceIn(12f, 22f)
+        return when {
+            // 1-row pill mode (e.g., 2x1, 3x1, 4x1, 5x1)
+            heightDp < 84 -> FreeLayoutSpec(
+                showHeader = false,
+                showArt = false,
+                showPillPlay = settings.showControls && widthDp >= 120,
+                showHeaderPlay = false,
+                showBottomControls = false,
+                showProgress = false,
+                showTimestamps = false,
+                visibleLines = 1,
+                currentSizeSp = (baseSize - 2f).coerceIn(12f, 16f),
+            )
+            // Medium compact card (e.g., 2x2, 3x2, 4x2)
+            heightDp < 165 -> FreeLayoutSpec(
+                showHeader = true,
+                showArt = settings.showAlbumArt && widthDp >= 165,
+                showPillPlay = false,
+                showHeaderPlay = settings.showControls && widthDp >= 150,
+                showBottomControls = false,
+                showProgress = settings.showProgressBar,
+                showTimestamps = false,
+                visibleLines = if (heightDp >= 125) minOf(settings.visibleLines, 3) else 1,
+                currentSizeSp = baseSize.coerceIn(13f, 20f),
+            )
+            // Tall / roomy card (e.g., 3x3, 4x3)
+            heightDp < 250 -> FreeLayoutSpec(
+                showHeader = true,
+                showArt = settings.showAlbumArt && widthDp >= 160,
+                showPillPlay = false,
+                showHeaderPlay = false,
+                showBottomControls = settings.showControls,
+                showProgress = settings.showProgressBar,
+                showTimestamps = settings.showProgressBar && widthDp >= 170,
+                visibleLines = if (settings.visibleLines >= 5) 5 else 3,
+                currentSizeSp = (baseSize + 2f).coerceIn(15f, 24f),
+            )
+            // Giant full-stage poster (e.g., 4x4, 4x5, 5x5)
+            else -> FreeLayoutSpec(
+                showHeader = true,
+                showArt = settings.showAlbumArt,
+                showPillPlay = false,
+                showHeaderPlay = false,
+                showBottomControls = settings.showControls,
+                showProgress = settings.showProgressBar,
+                showTimestamps = settings.showProgressBar,
+                visibleLines = 5,
+                currentSizeSp = (baseSize + 5f).coerceIn(18f, 28f),
+            )
+        }
+    }
+
+    private fun buildFreeWidget(
+        context: Context,
+        playback: PlaybackSnapshot,
+        lyricsState: LyricsLoadState,
+        activeLineIndex: Int,
+        positionMs: Long,
+        settings: WidgetSettings,
+        colors: ResolvedWidgetColors,
+        albumArt: Bitmap?,
+        hasNotificationAccess: Boolean,
+        widthDp: Int,
+        heightDp: Int,
+        sweepProgress: Float,
+    ): RemoteViews {
+        val views = RemoteViews(context.packageName, R.layout.widget_lyrics_free)
+        val spec = computeFreeLayoutSpec(widthDp, heightDp, settings)
+        val alphaInt = (settings.backgroundOpacity.coerceIn(0.45f, 1f) * 255).toInt()
+
+        views.setInt(R.id.free_widget_bg, "setColorFilter", colors.backgroundColor)
+        views.setInt(R.id.free_widget_bg, "setImageAlpha", alphaInt)
+        views.setOnClickPendingIntent(R.id.free_widget_root, rootClickIntent(context, hasNotificationAccess, playback, 6000))
+
+        // Header
+        if (spec.showHeader) {
+            views.setViewVisibility(R.id.free_header, View.VISIBLE)
+            bindAlbumArt(views, R.id.free_album_art, spec.showArt, albumArt)
+            views.setTextViewText(R.id.free_title, resolveTitle(context, playback))
+            views.setTextViewText(R.id.free_artist, resolveSubtitle(playback, hasNotificationAccess))
+            views.setTextColor(R.id.free_title, colors.primaryTextColor)
+            views.setTextColor(R.id.free_artist, colors.mutedTextColor)
+
+            if (spec.showHeaderPlay) {
+                views.setViewVisibility(R.id.free_header_play_wrap, View.VISIBLE)
+                views.setImageViewResource(R.id.free_header_btn_play, if (playback.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play)
+                views.setInt(R.id.free_header_play_bg, "setColorFilter", colors.accentColor)
+                views.setInt(R.id.free_header_btn_play, "setColorFilter", colors.onAccentColor)
+                views.setOnClickPendingIntent(R.id.free_header_btn_play, actionIntent(context, ACTION_PLAY_PAUSE, 6002))
+            } else {
+                views.setViewVisibility(R.id.free_header_play_wrap, View.GONE)
+            }
+        } else {
+            views.setViewVisibility(R.id.free_header, View.GONE)
+        }
+
+        // Inline pill play button (1-row mode)
+        if (spec.showPillPlay) {
+            views.setViewVisibility(R.id.free_pill_play_wrap, View.VISIBLE)
+            views.setImageViewResource(R.id.free_pill_btn_play, if (playback.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play)
+            views.setInt(R.id.free_pill_play_bg, "setColorFilter", colors.accentColor)
+            views.setInt(R.id.free_pill_btn_play, "setColorFilter", colors.onAccentColor)
+            views.setOnClickPendingIntent(R.id.free_pill_btn_play, actionIntent(context, ACTION_PLAY_PAUSE, 6003))
+        } else {
+            views.setViewVisibility(R.id.free_pill_play_wrap, View.GONE)
+        }
+
+        // Adaptive lyrics area
+        val window = resolveLyricWindow(context, playback, lyricsState, activeLineIndex, hasNotificationAccess)
+        val gravity = if (settings.textAlign == WidgetTextAlign.CENTER) Gravity.CENTER_HORIZONTAL else Gravity.START
+        applyMultiLineLyrics(
+            context, views,
+            containerId = R.id.free_lyrics_container,
+            imageId = R.id.free_lyrics_font_image,
+            prev2Id = R.id.free_lyric_prev2,
+            prev1Id = R.id.free_lyric_prev1,
+            currentId = R.id.free_lyric_current,
+            next1Id = R.id.free_lyric_next1,
+            next2Id = R.id.free_lyric_next2,
+            window = window,
+            effectiveVisibleLines = spec.visibleLines,
+            fontOption = settings.fontOption,
+            currentSize = spec.currentSizeSp,
+            nearSize = (spec.currentSizeSp - 3.5f).coerceAtLeast(10f),
+            farSize = (spec.currentSizeSp - 5f).coerceAtLeast(9.5f),
+            textAlign = settings.textAlign,
+            gravity = gravity,
+            colors = colors,
+            sweepProgress = sweepProgress,
+            sweepDirection = settings.karaokeDirection,
+        )
+
+        // Progress bar + optional timestamps
+        if (spec.showProgress && playback.hasActiveSession && playback.durationMs > 0L) {
+            views.setViewVisibility(R.id.free_progress_group, View.VISIBLE)
+            val progress = ((positionMs * 100L) / playback.durationMs).toInt().coerceIn(0, 100)
+            views.setProgressBar(R.id.free_progress, 100, progress, false)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                views.setColorStateList(R.id.free_progress, "setProgressTintList", ColorStateList.valueOf(colors.accentColor))
+            }
+            if (spec.showTimestamps) {
+                views.setViewVisibility(R.id.free_timestamps_row, View.VISIBLE)
+                views.setTextViewText(R.id.free_time_pos, LrcParser.formatTime(positionMs))
+                views.setTextViewText(R.id.free_time_dur, LrcParser.formatTime(playback.durationMs))
+                views.setTextColor(R.id.free_time_pos, colors.mutedTextColor)
+                views.setTextColor(R.id.free_time_dur, colors.mutedTextColor)
+            } else {
+                views.setViewVisibility(R.id.free_timestamps_row, View.GONE)
+            }
+        } else {
+            views.setViewVisibility(R.id.free_progress_group, View.GONE)
+        }
+
+        // Bottom full controls bar (tall modes)
+        if (spec.showBottomControls) {
+            views.setViewVisibility(R.id.free_controls_container, View.VISIBLE)
+            views.setImageViewResource(R.id.free_btn_play_pause, if (playback.isPlaying) R.drawable.ic_widget_pause else R.drawable.ic_widget_play)
+            views.setInt(R.id.free_play_bg, "setColorFilter", colors.accentColor)
+            views.setInt(R.id.free_btn_play_pause, "setColorFilter", colors.onAccentColor)
+            views.setInt(R.id.free_btn_prev, "setColorFilter", colors.primaryTextColor)
+            views.setInt(R.id.free_btn_next, "setColorFilter", colors.primaryTextColor)
+            views.setOnClickPendingIntent(R.id.free_btn_prev, actionIntent(context, ACTION_PREV, 6004))
+            views.setOnClickPendingIntent(R.id.free_btn_play_pause, actionIntent(context, ACTION_PLAY_PAUSE, 6005))
+            views.setOnClickPendingIntent(R.id.free_btn_next, actionIntent(context, ACTION_NEXT, 6006))
+        } else {
+            views.setViewVisibility(R.id.free_controls_container, View.GONE)
+        }
+        return views
+    }
+
+    private fun resolveSweepProgress(
+        playback: PlaybackSnapshot,
+        lyricsState: LyricsLoadState,
+        activeLineIndex: Int,
+        positionMs: Long,
+        settings: WidgetSettings,
+    ): Float {
+        if (!settings.karaokeSweepEnabled) return 1f
+        return KaraokeTiming.lineProgress(lyricsState, playback, activeLineIndex, positionMs)
+    }
+
     private fun applyMultiLineLyrics(
         context: Context,
         views: RemoteViews,
@@ -441,8 +733,11 @@ object LyricsWidgetRenderer {
         textAlign: WidgetTextAlign,
         gravity: Int,
         colors: ResolvedWidgetColors,
+        sweepProgress: Float,
+        sweepDirection: KaraokeDirection,
     ) {
-        if (fontOption == AppFontOption.SYSTEM) {
+        val needsBitmap = fontOption != AppFontOption.SYSTEM || sweepProgress < 0.995f
+        if (!needsBitmap) {
             views.setViewVisibility(containerId, View.VISIBLE)
             views.setViewVisibility(imageId, View.GONE)
             views.setTextViewText(currentId, window.current)
@@ -469,6 +764,8 @@ object LyricsWidgetRenderer {
                 fontSizeSp = currentSize,
                 align = textAlign,
                 colors = colors,
+                sweepProgress = sweepProgress,
+                sweepDirection = sweepDirection,
             )
             views.setImageViewBitmap(imageId, bmp)
         }
@@ -482,8 +779,11 @@ object LyricsWidgetRenderer {
         text: String,
         fontOption: AppFontOption,
         colors: ResolvedWidgetColors,
+        sweepProgress: Float,
+        sweepDirection: KaraokeDirection,
     ) {
-        if (fontOption == AppFontOption.SYSTEM) {
+        val needsBitmap = fontOption != AppFontOption.SYSTEM || sweepProgress < 0.995f
+        if (!needsBitmap) {
             views.setViewVisibility(textId, View.VISIBLE)
             views.setViewVisibility(imageId, View.GONE)
             views.setTextViewText(textId, text)
@@ -496,6 +796,8 @@ object LyricsWidgetRenderer {
                 current = text,
                 fontOption = fontOption,
                 colors = colors,
+                sweepProgress = sweepProgress,
+                sweepDirection = sweepDirection,
             )
             views.setImageViewBitmap(imageId, bmp)
         }

@@ -40,6 +40,7 @@ class VerseBarViewModel(application: Application) : AndroidViewModel(application
     val currentPositionMs: StateFlow<Long> = coordinator.currentPositionMs
     val settings: StateFlow<WidgetSettings> = coordinator.settings
     val hasNotificationAccess: StateFlow<Boolean> = coordinator.hasNotificationAccess
+    val isListenerConnected: StateFlow<Boolean> = coordinator.isListenerConnected
 
     val cachedLibrary: StateFlow<List<TrackLyrics>> = repository.cachedLibrary
         .stateIn(
@@ -61,6 +62,14 @@ class VerseBarViewModel(application: Application) : AndroidViewModel(application
 
     fun refreshPermissionState() {
         coordinator.refreshPermissionState()
+    }
+
+    fun onAppResumed() {
+        coordinator.forceReconnectAndResync()
+    }
+
+    fun reconnectListener() {
+        coordinator.forceReconnectAndResync()
     }
 
     fun togglePlayPause() = coordinator.togglePlayPause()

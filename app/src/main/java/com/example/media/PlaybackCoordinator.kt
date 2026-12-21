@@ -16,6 +16,7 @@ import android.os.SystemClock
 import android.provider.Settings
 import com.example.data.local.LyricsDatabase
 import com.example.data.local.WidgetPreferences
+import com.example.data.model.KaraokeTiming
 import com.example.data.model.LyricsLoadState
 import com.example.data.model.PlaybackSnapshot
 import com.example.data.model.ResolvedWidgetColors
@@ -69,23 +70,35 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
     private val _hasNotificationAccess = MutableStateFlow(false)
     val hasNotificationAccess: StateFlow<Boolean> = _hasNotificationAccess.asStateFlow()
 
+    private val _isListenerConnected = MutableStateFlow(LyricsNotificationListenerService.isConnected())
+    val isListenerConnected: StateFlow<Boolean> = _isListenerConnected.asStateFlow()
+
     @Volatile
     private var activeController: MediaController? = null
     private var lastFetchedKey: String = ""
     private var fetchJob: Job? = null
     private var tickerJob: Job? = null
+    private var watchdogJob: Job? = null
     private var lastWidgetLineIndex: Int = -999
     private var lastWidgetProgressBucket: Int = -1
+    private var lastWidgetSweepBucket: Int = -1
     private var previewTrack: TrackLyrics? = null
     private var lastArtBitmapId: Int = 0
 
     init {
         refreshPermissionState()
+        startWatchdogIfNeeded()
         scope.launch {
             preferences.settingsFlow.collectLatest { updated ->
                 val offsetChanged = updated.syncOffsetMs != _settings.value.syncOffsetMs
-                val styleChanged = updated.copy(syncOffsetMs = 0L) != _settings.value.copy(syncOffsetMs = 0L)
+                val keepAliveChanged = updated.keepAliveEnabled != _settings.value.keepAliveEnabled
+                val styleChanged = updated.copy(syncOffsetMs = 0L, keepAliveEnabled = true) !=
+                    _settings.value.copy(syncOffsetMs = 0L, keepAliveEnabled = true)
                 _settings.value = updated
+                if (keepAliveChanged) {
+                    ensureBackgroundServiceState()
+                    startWatchdogIfNeeded()
+                }
                 if (offsetChanged) {
                     recomputeAndSyncWidget(forceFull = false, forcePartial = true)
                 }
@@ -100,8 +113,66 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
         val granted = isNotificationListenerEnabled(appContext)
         val changed = _hasNotificationAccess.value != granted
         _hasNotificationAccess.value = granted
+        _isListenerConnected.value = LyricsNotificationListenerService.isConnected()
         if (changed) {
             pushFullWidgetUpdate()
+        }
+        ensureBackgroundServiceState()
+        startWatchdogIfNeeded()
+    }
+
+    fun setListenerConnected(connected: Boolean) {
+        _isListenerConnected.value = connected
+        if (connected) {
+            ensureBackgroundServiceState()
+        }
+    }
+
+    /**
+     * Ensures the notification listener is bound and immediately re-queries active media sessions.
+     * Safe to call from Activity ON_RESUME, widget updates, button taps, and boot/update receivers.
+     */
+    fun forceReconnectAndResync() {
+        refreshPermissionState()
+        if (_hasNotificationAccess.value) {
+            LyricsNotificationListenerService.forceResync(appContext)
+            ensureBackgroundServiceState()
+        }
+        pushFullWidgetUpdate()
+    }
+
+    fun ensureBackgroundServiceState() {
+        val shouldRun = _settings.value.keepAliveEnabled &&
+            _hasNotificationAccess.value &&
+            (LyricsWidgetRenderer.hasAnyWidgets(appContext) || _playback.value.isPlaying)
+
+        if (shouldRun) {
+            val snap = _playback.value
+            val showTrack = snap.hasActiveSession && !snap.isPreview
+            LyricsSyncService.startOrUpdate(
+                context = appContext,
+                title = if (showTrack) snap.title else "",
+                subtitle = if (showTrack) snap.artist else "",
+                isPlaying = showTrack && snap.isPlaying,
+            )
+        } else {
+            LyricsSyncService.stop(appContext)
+        }
+    }
+
+    private fun startWatchdogIfNeeded() {
+        watchdogJob?.cancel()
+        if (!_hasNotificationAccess.value) return
+        watchdogJob = scope.launch {
+            while (isActive) {
+                delay(4_500L)
+                val connected = LyricsNotificationListenerService.isConnected()
+                _isListenerConnected.value = connected
+                // Quietly nudge listener whenever unbound or when no live song is currently detected
+                if (!connected || (!_playback.value.isPlaying && previewTrack == null)) {
+                    LyricsNotificationListenerService.forceResync(appContext)
+                }
+            }
         }
     }
 
@@ -123,6 +194,7 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
             lastFetchedKey = ""
             stopTicker()
             pushFullWidgetUpdate()
+            ensureBackgroundServiceState()
             return
         }
         updateFromMetadataAndState(controller.metadata, controller.playbackState, controller.packageName)
@@ -226,9 +298,11 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
             lastWidgetLineIndex = -999
             fetchLyrics(title, artist, album, duration, forceRefresh = false)
             pushFullWidgetUpdate()
+            ensureBackgroundServiceState()
         } else if (artChanged || playStateChanged) {
             recomputeActiveLineOnly()
             pushFullWidgetUpdate()
+            ensureBackgroundServiceState()
         } else {
             // Position jump / seek event — push lightweight partial update immediately
             recomputeAndSyncWidget(forceFull = false, forcePartial = true)
@@ -493,9 +567,9 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
     private fun computeDelayToNextEventMs(currentAdjustedPosMs: Long, speed: Float): Long {
         val safeSpeed = speed.coerceAtLeast(0.25f)
         val ready = _lyricsState.value as? LyricsLoadState.Ready
-        val maxIdleTickMs = 1000L
+        val maxIdleTickMs = if (_settings.value.karaokeSweepEnabled && ready?.lyrics?.isSynced == true) 220L else 1000L
         if (ready == null || !ready.lyrics.isSynced || ready.lyrics.lines.isEmpty()) {
-            return maxIdleTickMs
+            return 1000L
         }
         val lines = ready.lyrics.lines
         val currentIdx = LrcParser.findActiveLineIndex(lines, currentAdjustedPosMs)
@@ -544,9 +618,18 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
         val progressBucket = if (duration > 0L) ((pos * 100L) / duration).toInt().coerceIn(0, 100) else 0
         val progressStepped = kotlin.math.abs(progressBucket - lastWidgetProgressBucket) >= 2
 
+        val sweepBucket = if (_settings.value.karaokeSweepEnabled && ready?.lyrics?.isSynced == true) {
+            val p = KaraokeTiming.lineProgress(_lyricsState.value, _playback.value, newIdx, pos)
+            (p * 24f).toInt().coerceIn(0, 24)
+        } else {
+            -1
+        }
+        val sweepStepped = sweepBucket != lastWidgetSweepBucket && _settings.value.karaokeSweepEnabled
+        lastWidgetSweepBucket = sweepBucket
+
         when {
             forceFull -> pushFullWidgetUpdate()
-            forcePartial || lineChanged || progressStepped -> pushPartialWidgetUpdate()
+            forcePartial || lineChanged || progressStepped || sweepStepped -> pushPartialWidgetUpdate()
         }
     }
 

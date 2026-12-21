@@ -246,11 +246,22 @@ enum class AppFontOption(val id: String, val label: String) {
     }
 }
 
+enum class KaraokeDirection(val id: String, val label: String) {
+    LTR("ltr", "Left → Right"),
+    RTL("rtl", "Right → Left");
+
+    companion object {
+        fun fromId(id: String?): KaraokeDirection =
+            entries.firstOrNull { it.id == id } ?: LTR
+    }
+}
+
 enum class WidgetSizePreset(val id: String, val label: String, val dimensions: String) {
     COMPACT("compact", "Compact", "3×1"),
     MINI("mini", "Mini", "4×1"),
     MAIN("main", "Lyrics", "4×2"),
     STAGE("stage", "Stage", "4×4"),
+    FREE("free", "Free", "Any"),
 }
 
 data class WidgetSettings(
@@ -264,4 +275,45 @@ data class WidgetSettings(
     val showAlbumArt: Boolean = true,
     val showProgressBar: Boolean = true,
     val showControls: Boolean = true,
+    val keepAliveEnabled: Boolean = true,
+    val karaokeSweepEnabled: Boolean = true,
+    val karaokeDirection: KaraokeDirection = KaraokeDirection.LTR,
 )
+
+object KaraokeTiming {
+    /**
+     * Returns (lineStartMs, lineDurationMs) for the currently active synced lyric line.
+     */
+    fun activeLineBoundsMs(
+        lyricsState: LyricsLoadState,
+        playback: PlaybackSnapshot,
+        activeLineIndex: Int,
+    ): Pair<Long, Long>? {
+        val ready = lyricsState as? LyricsLoadState.Ready ?: return null
+        val lyrics = ready.lyrics
+        if (!lyrics.isSynced || lyrics.lines.isEmpty()) return null
+        val safeIdx = activeLineIndex.coerceIn(0, lyrics.lines.lastIndex)
+        val startMs = lyrics.lines[safeIdx].timestampMs
+        val nextMs = lyrics.lines.getOrNull(safeIdx + 1)?.timestampMs
+            ?: playback.durationMs.takeIf { it > startMs + 300L }
+            ?: (startMs + 4_000L)
+        val durationMs = (nextMs - startMs).coerceIn(450L, 12_000L)
+        return startMs to durationMs
+    }
+
+    /**
+     * Computes progressive fill ratio [0f..1f] for the active synced lyric line.
+     * Returns 1f when the track is unsynced/instrumental/idle so non-synced text stays fully legible.
+     */
+    fun lineProgress(
+        lyricsState: LyricsLoadState,
+        playback: PlaybackSnapshot,
+        activeLineIndex: Int,
+        positionMs: Long,
+    ): Float {
+        if (!playback.hasActiveSession) return 1f
+        val bounds = activeLineBoundsMs(lyricsState, playback, activeLineIndex) ?: return 1f
+        val (startMs, durationMs) = bounds
+        return ((positionMs - startMs).toFloat() / durationMs.toFloat()).coerceIn(0f, 1f)
+    }
+}
