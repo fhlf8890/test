@@ -1,0 +1,65 @@
+<resources>
+    <string name="app_name">VerseBar</string>
+    <string name="widget_name_main">VerseBar Lyrics</string>
+    <string name="widget_desc_main">Live synced lyrics, album art, and playback controls for your music</string>
+    <string name="widget_name_mini">VerseBar Mini</string>
+    <string name="widget_desc_mini">Compact single-line synced lyrics strip</string>
+    <string name="notification_listener_label">VerseBar Playback Listener</string>
+
+    <string name="nav_studio">Studio</string>
+    <string name="nav_style">Style</string>
+    <string name="nav_library">Library</string>
+
+    <string name="status_connected">Listening to active music players</string>
+    <string name="status_permission_needed">Notification access needed</string>
+    <string name="status_permission_desc">Allow VerseBar to read active media sessions so your widget syncs lyrics with Spotify, YouTube Music, and other players.</string>
+    <string name="action_grant_access">Enable Access</string>
+    <string name="action_pin_widget">Add Widget</string>
+    <string name="action_pin_mini">Add Mini</string>
+    <string name="action_open_player">Open Studio</string>
+    <string name="action_try_preview">Try Live Preview</string>
+    <string name="action_stop_preview">Stop Preview</string>
+    <string name="action_retry_lyrics">Retry Lyrics</string>
+    <string name="action_previous">Previous track</string>
+    <string name="action_play_pause">Play or pause</string>
+    <string name="action_next">Next track</string>
+    <string name="action_search">Search songs</string>
+    <string name="action_clear">Clear</string>
+    <string name="action_delete">Remove saved track</string>
+    <string name="action_back">Back</string>
+    <string name="action_preview_on_widget">Show on Widget</string>
+    <string name="action_save_offline">Saved offline</string>
+    <string name="badge_synced">SYNCED</string>
+    <string name="badge_plain">PLAIN</string>
+    <string name="badge_preview">PREVIEW</string>
+    <string name="badge_live">LIVE</string>
+
+    <string name="widget_idle_title">VerseBar Ready</string>
+    <string name="widget_idle_lyric">Play any song to show live synced lyrics</string>
+    <string name="widget_loading_lyric">Finding synced lyrics…</string>
+    <string name="widget_not_found_lyric">No synced lyrics found for this track</string>
+    <string name="widget_permission_lyric">Tap to enable notification access</string>
+
+    <string name="search_hint">Search song title or artist…</string>
+    <string name="library_cached_title">Offline Library</string>
+    <string name="library_cached_empty">Songs you play or search are cached here for instant offline lyrics.</string>
+    <string name="library_search_results">Search Results</string>
+    <string name="library_no_results">No matching lyrics found. Try another title or artist.</string>
+    <string name="studio_widget_preview">Widget Preview</string>
+    <string name="studio_quick_actions">Quick Setup</string>
+    <string name="studio_synced_sheet">Synced Lyrics</string>
+    <string name="studio_no_lyrics_body">Play a song in any music app, or tap Try Live Preview to test timed lyrics directly on your widget.</string>
+    <string name="style_presets_title">Theme Preset</string>
+    <string name="style_typography_title">Typography</string>
+    <string name="style_layout_title">Display Options</string>
+    <string name="style_font_size">Lyric Size</string>
+    <string name="style_visible_lines">Lines Shown</string>
+    <string name="style_alignment">Text Alignment</string>
+    <string name="style_opacity">Background Opacity</string>
+    <string name="style_show_art">Show Album Art</string>
+    <string name="style_show_progress">Show Progress Bar</string>
+    <string name="style_show_controls">Show Playback Controls</string>
+    <string name="style_saved_hint">Changes sync immediately to every VerseBar widget on your home screen.</string>
+    <string name="pin_widget_unsupported">Long-press your home screen and choose Widgets → VerseBar to add it.</string>
+    <string name="pin_widget_requested">Widget prompt sent — place VerseBar on your home screen.</string>
+</resources>

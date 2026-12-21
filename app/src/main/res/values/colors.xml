@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="obsidian_bg">#FF0E0E13</color>
+    <color name="obsidian_surface">#FF181821</color>
+    <color name="coral_accent">#FFFF6B4A</color>
+    <color name="champagne_glow">#FFF6D4B1</color>
+    <color name="widget_text_primary">#FFF5F2ED</color>
+    <color name="widget_text_muted">#99F5F2ED</color>
+    <color name="widget_paper_bg">#FFFAF7F2</color>
+    <color name="widget_paper_text">#FF18161C</color>
+    <color name="widget_paper_muted">#8818161C</color>
+    <color name="widget_paper_accent">#FFD94D2D</color>
+    <color name="widget_indigo_bg">#FF131833</color>
+    <color name="widget_indigo_accent">#FF7B9CFF</color>
+    <color name="widget_sunset_bg">#FF231316</color>
+    <color name="widget_sunset_accent">#FFFF8C61</color>
+    <color name="widget_frosted_bg">#CC161822</color>
+    <color name="ic_launcher_background">#FF0E0E13</color>
+</resources>

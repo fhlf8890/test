@@ -1,0 +1,530 @@
+package com.example.ui.components
+
+import android.graphics.Bitmap
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PlayArrow
+import androidx.compose.material.icons.rounded.SkipNext
+import androidx.compose.material.icons.rounded.SkipPrevious
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.R
+import com.example.data.model.LyricsLoadState
+import com.example.data.model.PlaybackSnapshot
+import com.example.data.model.WidgetSettings
+import com.example.data.model.WidgetTextAlign
+import com.example.ui.theme.SpaceGroteskFontFamily
+
+@Composable
+fun WidgetPreviewCard(
+    playback: PlaybackSnapshot,
+    lyricsState: LyricsLoadState,
+    activeLineIndex: Int,
+    positionMs: Long,
+    settings: WidgetSettings,
+    albumArt: Bitmap?,
+    hasNotificationAccess: Boolean,
+    showMini: Boolean,
+    onPrevious: () -> Unit,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    // Framed like a subtle home-screen wallpaper stage so background opacity changes read clearly
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(28.dp))
+            .background(Color(0xFF0A0A0F))
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.45f), RoundedCornerShape(28.dp)),
+    ) {
+        Image(
+            painter = painterResource(id = R.drawable.img_studio_hero),
+            contentDescription = null,
+            contentScale = ContentScale.Crop,
+            alpha = 0.42f,
+            modifier = Modifier.matchParentSize(),
+        )
+        Box(
+            modifier = Modifier
+                .matchParentSize()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(Color(0x44000000), Color(0x88000000)),
+                    ),
+                ),
+        )
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(18.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            if (showMini) {
+                MiniWidgetPreviewBody(
+                    playback = playback,
+                    lyricsState = lyricsState,
+                    activeLineIndex = activeLineIndex,
+                    settings = settings,
+                    albumArt = albumArt,
+                    hasNotificationAccess = hasNotificationAccess,
+                    onPlayPause = onPlayPause,
+                )
+            } else {
+                MainWidgetPreviewBody(
+                    playback = playback,
+                    lyricsState = lyricsState,
+                    activeLineIndex = activeLineIndex,
+                    positionMs = positionMs,
+                    settings = settings,
+                    albumArt = albumArt,
+                    hasNotificationAccess = hasNotificationAccess,
+                    onPrevious = onPrevious,
+                    onPlayPause = onPlayPause,
+                    onNext = onNext,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MainWidgetPreviewBody(
+    playback: PlaybackSnapshot,
+    lyricsState: LyricsLoadState,
+    activeLineIndex: Int,
+    positionMs: Long,
+    settings: WidgetSettings,
+    albumArt: Bitmap?,
+    hasNotificationAccess: Boolean,
+    onPrevious: () -> Unit,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+) {
+    val preset = settings.themePreset
+    val bgColor = Color(preset.backgroundColor).copy(alpha = settings.backgroundOpacity.coerceIn(0.4f, 1f))
+    val primaryColor = Color(preset.primaryTextColor)
+    val mutedColor = Color(preset.mutedTextColor)
+    val accentColor = Color(preset.accentColor)
+    val textAlign = if (settings.textAlign == WidgetTextAlign.CENTER) TextAlign.Center else TextAlign.Start
+    val horizontalAlignment = if (settings.textAlign == WidgetTextAlign.CENTER) {
+        Alignment.CenterHorizontally
+    } else {
+        Alignment.Start
+    }
+
+    val previewLines = resolvePreviewLines(playback, lyricsState, activeLineIndex, hasNotificationAccess)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(24.dp))
+            .background(bgColor)
+            .border(1.dp, primaryColor.copy(alpha = 0.08f), RoundedCornerShape(24.dp))
+            .padding(horizontal = 16.dp, vertical = 14.dp)
+            .testTag("main_widget_preview"),
+    ) {
+        // Header row
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            if (settings.showAlbumArt) {
+                WidgetAlbumArt(albumArt = albumArt, sizeDp = 42, cornerDp = 10)
+                Spacer(modifier = Modifier.width(11.dp))
+            }
+
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = if (playback.hasActiveSession && playback.title.isNotBlank()) {
+                        playback.title
+                    } else {
+                        stringResource(R.string.widget_idle_title)
+                    },
+                    color = primaryColor,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontWeight = FontWeight.Bold,
+                        fontFamily = SpaceGroteskFontFamily,
+                    ),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = when {
+                        playback.isPreview -> "${playback.artist} · Preview"
+                        playback.hasActiveSession && playback.artist.isNotBlank() -> playback.artist
+                        !hasNotificationAccess -> "Tap to enable access"
+                        else -> "VerseBar"
+                    },
+                    color = mutedColor,
+                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.5.sp),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+
+            if (settings.showControls) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(
+                        onClick = onPrevious,
+                        modifier = Modifier.testTag("widget_preview_prev"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipPrevious,
+                            contentDescription = stringResource(R.string.action_previous),
+                            tint = primaryColor.copy(alpha = 0.9f),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                    IconButton(
+                        onClick = onPlayPause,
+                        modifier = Modifier.testTag("widget_preview_play_pause"),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(34.dp)
+                                .clip(CircleShape)
+                                .background(accentColor.copy(alpha = 0.2f)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Icon(
+                                imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                contentDescription = stringResource(R.string.action_play_pause),
+                                tint = accentColor,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+                    IconButton(
+                        onClick = onNext,
+                        modifier = Modifier.testTag("widget_preview_next"),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SkipNext,
+                            contentDescription = stringResource(R.string.action_next),
+                            tint = primaryColor.copy(alpha = 0.9f),
+                            modifier = Modifier.size(20.dp),
+                        )
+                    }
+                }
+            }
+        }
+
+        Spacer(modifier = Modifier.height(10.dp))
+
+        // Synced lyrics stage
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(vertical = 4.dp),
+            horizontalAlignment = horizontalAlignment,
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+        ) {
+            if (settings.visibleLines >= 5 && !previewLines.prev2.isNullOrBlank()) {
+                Text(
+                    text = previewLines.prev2,
+                    color = mutedColor.copy(alpha = 0.5f),
+                    fontSize = (settings.fontScaleSp - 4f).coerceAtLeast(10f).sp,
+                    fontFamily = SpaceGroteskFontFamily,
+                    textAlign = textAlign,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (settings.visibleLines >= 3 && !previewLines.prev1.isNullOrBlank()) {
+                Text(
+                    text = previewLines.prev1,
+                    color = mutedColor.copy(alpha = 0.72f),
+                    fontSize = (settings.fontScaleSp - 3f).coerceAtLeast(11f).sp,
+                    fontFamily = SpaceGroteskFontFamily,
+                    textAlign = textAlign,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            AnimatedContent(
+                targetState = previewLines.current,
+                transitionSpec = {
+                    (fadeIn(spring(stiffness = Spring.StiffnessMediumLow)) +
+                        slideInVertically { it / 3 }) togetherWith
+                        (fadeOut(spring(stiffness = Spring.StiffnessMediumLow)) +
+                            slideOutVertically { -it / 3 })
+                },
+                label = "active_lyric_line",
+            ) { currentLine ->
+                Text(
+                    text = currentLine,
+                    color = primaryColor,
+                    fontSize = settings.fontScaleSp.sp,
+                    lineHeight = (settings.fontScaleSp + 5f).sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = SpaceGroteskFontFamily,
+                    textAlign = textAlign,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            if (settings.visibleLines >= 3 && !previewLines.next1.isNullOrBlank()) {
+                Text(
+                    text = previewLines.next1,
+                    color = mutedColor.copy(alpha = 0.72f),
+                    fontSize = (settings.fontScaleSp - 3f).coerceAtLeast(11f).sp,
+                    fontFamily = SpaceGroteskFontFamily,
+                    textAlign = textAlign,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            if (settings.visibleLines >= 5 && !previewLines.next2.isNullOrBlank()) {
+                Text(
+                    text = previewLines.next2,
+                    color = mutedColor.copy(alpha = 0.5f),
+                    fontSize = (settings.fontScaleSp - 4f).coerceAtLeast(10f).sp,
+                    fontFamily = SpaceGroteskFontFamily,
+                    textAlign = textAlign,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        }
+
+        if (settings.showProgressBar) {
+            Spacer(modifier = Modifier.height(10.dp))
+            val targetProgress = if (playback.hasActiveSession && playback.durationMs > 0L) {
+                (positionMs.toFloat() / playback.durationMs.toFloat()).coerceIn(0f, 1f)
+            } else {
+                0f
+            }
+            val animatedProgress by animateFloatAsState(
+                targetValue = targetProgress,
+                animationSpec = spring(stiffness = Spring.StiffnessLow),
+                label = "widget_progress",
+            )
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .clip(RoundedCornerShape(4.dp))
+                    .background(primaryColor.copy(alpha = 0.14f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth(animatedProgress.coerceAtLeast(0.02f))
+                        .height(3.dp)
+                        .clip(RoundedCornerShape(4.dp))
+                        .background(accentColor),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniWidgetPreviewBody(
+    playback: PlaybackSnapshot,
+    lyricsState: LyricsLoadState,
+    activeLineIndex: Int,
+    settings: WidgetSettings,
+    albumArt: Bitmap?,
+    hasNotificationAccess: Boolean,
+    onPlayPause: () -> Unit,
+) {
+    val preset = settings.themePreset
+    val bgColor = Color(preset.backgroundColor).copy(alpha = settings.backgroundOpacity.coerceIn(0.4f, 1f))
+    val primaryColor = Color(preset.primaryTextColor)
+    val mutedColor = Color(preset.mutedTextColor)
+    val accentColor = Color(preset.accentColor)
+    val previewLines = resolvePreviewLines(playback, lyricsState, activeLineIndex, hasNotificationAccess)
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(20.dp))
+            .background(bgColor)
+            .border(1.dp, primaryColor.copy(alpha = 0.08f), RoundedCornerShape(20.dp))
+            .padding(horizontal = 12.dp, vertical = 10.dp)
+            .testTag("mini_widget_preview"),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (settings.showAlbumArt) {
+            WidgetAlbumArt(albumArt = albumArt, sizeDp = 38, cornerDp = 9)
+            Spacer(modifier = Modifier.width(10.dp))
+        }
+        Column(modifier = Modifier.weight(1f)) {
+            AnimatedContent(
+                targetState = previewLines.current,
+                transitionSpec = { fadeIn() togetherWith fadeOut() },
+                label = "mini_lyric_line",
+            ) { line ->
+                Text(
+                    text = line,
+                    color = primaryColor,
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.Bold,
+                    fontFamily = SpaceGroteskFontFamily,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            Text(
+                text = if (playback.hasActiveSession && playback.title.isNotBlank()) {
+                    listOf(playback.title, playback.artist).filter { it.isNotBlank() }.joinToString(" · ")
+                } else {
+                    stringResource(R.string.widget_idle_title)
+                },
+                color = mutedColor,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        IconButton(
+            onClick = onPlayPause,
+            modifier = Modifier.testTag("mini_preview_play_pause"),
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(34.dp)
+                    .clip(CircleShape)
+                    .background(accentColor.copy(alpha = 0.2f)),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(
+                    imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                    contentDescription = stringResource(R.string.action_play_pause),
+                    tint = accentColor,
+                    modifier = Modifier.size(19.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun WidgetAlbumArt(albumArt: Bitmap?, sizeDp: Int, cornerDp: Int) {
+    Box(
+        modifier = Modifier
+            .size(sizeDp.dp)
+            .clip(RoundedCornerShape(cornerDp.dp)),
+    ) {
+        if (albumArt != null) {
+            Image(
+                bitmap = albumArt.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Image(
+                painter = painterResource(id = R.drawable.img_vinyl_placeholder),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
+    }
+}
+
+private data class PreviewLineWindow(
+    val prev2: String? = null,
+    val prev1: String? = null,
+    val current: String,
+    val next1: String? = null,
+    val next2: String? = null,
+)
+
+@Composable
+private fun resolvePreviewLines(
+    playback: PlaybackSnapshot,
+    lyricsState: LyricsLoadState,
+    activeLineIndex: Int,
+    hasNotificationAccess: Boolean,
+): PreviewLineWindow {
+    if (!playback.hasActiveSession) {
+        val text = if (!hasNotificationAccess) {
+            stringResource(R.string.widget_permission_lyric)
+        } else {
+            stringResource(R.string.widget_idle_lyric)
+        }
+        return PreviewLineWindow(
+            prev1 = "Your current song, verse by verse",
+            current = text,
+            next1 = "Synced automatically from your player",
+        )
+    }
+
+    return when (lyricsState) {
+        is LyricsLoadState.Idle -> PreviewLineWindow(current = stringResource(R.string.widget_idle_lyric))
+        is LyricsLoadState.Loading -> PreviewLineWindow(current = stringResource(R.string.widget_loading_lyric))
+        is LyricsLoadState.NotFound -> PreviewLineWindow(current = stringResource(R.string.widget_not_found_lyric))
+        is LyricsLoadState.Ready -> {
+            val lyrics = lyricsState.lyrics
+            if (lyrics.instrumental) {
+                PreviewLineWindow(current = "Instrumental")
+            } else if (lyrics.lines.isEmpty()) {
+                PreviewLineWindow(current = stringResource(R.string.widget_not_found_lyric))
+            } else {
+                val safeIdx = activeLineIndex.coerceIn(0, lyrics.lines.lastIndex)
+                PreviewLineWindow(
+                    prev2 = lyrics.lines.getOrNull(safeIdx - 2)?.text,
+                    prev1 = lyrics.lines.getOrNull(safeIdx - 1)?.text,
+                    current = lyrics.lines[safeIdx].text,
+                    next1 = lyrics.lines.getOrNull(safeIdx + 1)?.text,
+                    next2 = lyrics.lines.getOrNull(safeIdx + 2)?.text,
+                )
+            }
+        }
+    }
+}

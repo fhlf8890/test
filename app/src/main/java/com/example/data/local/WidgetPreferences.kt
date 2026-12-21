@@ -1,0 +1,72 @@
+package com.example.data.local
+
+import android.content.Context
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
+import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
+import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.WidgetSettings
+import com.example.data.model.WidgetTextAlign
+import com.example.data.model.WidgetThemePreset
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+
+private val Context.widgetDataStore: DataStore<Preferences> by preferencesDataStore(name = "versebar_widget_prefs")
+
+class WidgetPreferences(private val context: Context) {
+
+    private object Keys {
+        val THEME_PRESET = stringPreferencesKey("theme_preset")
+        val FONT_SCALE = floatPreferencesKey("font_scale")
+        val VISIBLE_LINES = intPreferencesKey("visible_lines")
+        val TEXT_ALIGN = stringPreferencesKey("text_align")
+        val BG_OPACITY = floatPreferencesKey("bg_opacity")
+        val SHOW_ALBUM_ART = booleanPreferencesKey("show_album_art")
+        val SHOW_PROGRESS = booleanPreferencesKey("show_progress")
+        val SHOW_CONTROLS = booleanPreferencesKey("show_controls")
+    }
+
+    val settingsFlow: Flow<WidgetSettings> = context.widgetDataStore.data.map { prefs ->
+        WidgetSettings(
+            themePreset = WidgetThemePreset.fromId(prefs[Keys.THEME_PRESET]),
+            fontScaleSp = (prefs[Keys.FONT_SCALE] ?: 16f).coerceIn(12f, 22f),
+            visibleLines = (prefs[Keys.VISIBLE_LINES] ?: 3).coerceIn(1, 5),
+            textAlign = WidgetTextAlign.fromId(prefs[Keys.TEXT_ALIGN]),
+            backgroundOpacity = (prefs[Keys.BG_OPACITY] ?: 0.94f).coerceIn(0.4f, 1.0f),
+            showAlbumArt = prefs[Keys.SHOW_ALBUM_ART] ?: true,
+            showProgressBar = prefs[Keys.SHOW_PROGRESS] ?: true,
+            showControls = prefs[Keys.SHOW_CONTROLS] ?: true,
+        )
+    }
+
+    suspend fun currentSettings(): WidgetSettings = settingsFlow.first()
+
+    suspend fun update(transform: (WidgetSettings) -> WidgetSettings) {
+        context.widgetDataStore.edit { prefs ->
+            val current = WidgetSettings(
+                themePreset = WidgetThemePreset.fromId(prefs[Keys.THEME_PRESET]),
+                fontScaleSp = (prefs[Keys.FONT_SCALE] ?: 16f).coerceIn(12f, 22f),
+                visibleLines = (prefs[Keys.VISIBLE_LINES] ?: 3).coerceIn(1, 5),
+                textAlign = WidgetTextAlign.fromId(prefs[Keys.TEXT_ALIGN]),
+                backgroundOpacity = (prefs[Keys.BG_OPACITY] ?: 0.94f).coerceIn(0.4f, 1.0f),
+                showAlbumArt = prefs[Keys.SHOW_ALBUM_ART] ?: true,
+                showProgressBar = prefs[Keys.SHOW_PROGRESS] ?: true,
+                showControls = prefs[Keys.SHOW_CONTROLS] ?: true,
+            )
+            val updated = transform(current)
+            prefs[Keys.THEME_PRESET] = updated.themePreset.id
+            prefs[Keys.FONT_SCALE] = updated.fontScaleSp.coerceIn(12f, 22f)
+            prefs[Keys.VISIBLE_LINES] = updated.visibleLines.coerceIn(1, 5)
+            prefs[Keys.TEXT_ALIGN] = updated.textAlign.id
+            prefs[Keys.BG_OPACITY] = updated.backgroundOpacity.coerceIn(0.4f, 1.0f)
+            prefs[Keys.SHOW_ALBUM_ART] = updated.showAlbumArt
+            prefs[Keys.SHOW_PROGRESS] = updated.showProgressBar
+            prefs[Keys.SHOW_CONTROLS] = updated.showControls
+        }
+    }
+}

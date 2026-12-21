@@ -1,0 +1,288 @@
+package com.example
+
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Intent
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.LibraryMusic
+import androidx.compose.material.icons.outlined.Palette
+import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material.icons.rounded.LibraryMusic
+import androidx.compose.material.icons.rounded.Palette
+import androidx.compose.material.icons.rounded.Widgets
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationRail
+import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.ui.VerseBarViewModel
+import com.example.ui.screens.LibraryScreen
+import com.example.ui.screens.StudioScreen
+import com.example.ui.screens.StyleScreen
+import com.example.ui.theme.VerseBarTheme
+import com.example.widget.LyricsWidgetProvider
+import com.example.widget.MiniLyricsWidgetProvider
+import kotlinx.coroutines.launch
+
+enum class VerseBarTab(
+    val route: String,
+    val labelRes: Int,
+    val selectedIcon: ImageVector,
+    val unselectedIcon: ImageVector,
+) {
+    STUDIO("studio", R.string.nav_studio, Icons.Rounded.Widgets, Icons.Outlined.Widgets),
+    STYLE("style", R.string.nav_style, Icons.Rounded.Palette, Icons.Outlined.Palette),
+    LIBRARY("library", R.string.nav_library, Icons.Rounded.LibraryMusic, Icons.Outlined.LibraryMusic),
+}
+
+class MainActivity : ComponentActivity() {
+
+    private val viewModel: VerseBarViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        setContent {
+            VerseBarTheme {
+                VerseBarApp(
+                    viewModel = viewModel,
+                    onOpenNotificationSettings = { openNotificationAccessSettings() },
+                    onRequestPinWidget = { isMini -> requestPinWidget(isMini) },
+                )
+            }
+        }
+    }
+
+    private fun openNotificationAccessSettings() {
+        val intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        startActivity(intent)
+    }
+
+    private fun requestPinWidget(isMini: Boolean): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        val appWidgetManager = AppWidgetManager.getInstance(this)
+        if (!appWidgetManager.isRequestPinAppWidgetSupported) return false
+        val provider = ComponentName(
+            this,
+            if (isMini) MiniLyricsWidgetProvider::class.java else LyricsWidgetProvider::class.java,
+        )
+        return appWidgetManager.requestPinAppWidget(provider, null, null)
+    }
+}
+
+@Composable
+private fun VerseBarApp(
+    viewModel: VerseBarViewModel,
+    onOpenNotificationSettings: () -> Unit,
+    onRequestPinWidget: (Boolean) -> Boolean,
+) {
+    val playback by viewModel.playback.collectAsStateWithLifecycle()
+    val lyricsState by viewModel.lyricsState.collectAsStateWithLifecycle()
+    val activeLineIndex by viewModel.activeLineIndex.collectAsStateWithLifecycle()
+    val positionMs by viewModel.currentPositionMs.collectAsStateWithLifecycle()
+    val settings by viewModel.settings.collectAsStateWithLifecycle()
+    val albumArt by viewModel.albumArt.collectAsStateWithLifecycle()
+    val hasNotificationAccess by viewModel.hasNotificationAccess.collectAsStateWithLifecycle()
+    val cachedLibrary by viewModel.cachedLibrary.collectAsStateWithLifecycle()
+    val searchQuery by viewModel.searchQuery.collectAsStateWithLifecycle()
+    val searchState by viewModel.searchState.collectAsStateWithLifecycle()
+    val readerTrack by viewModel.readerTrack.collectAsStateWithLifecycle()
+
+    var currentTab by rememberSaveable { mutableStateOf(VerseBarTab.STUDIO) }
+    val snackbarHostState = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+
+    val pinRequestedMsg = stringResource(R.string.pin_widget_requested)
+    val pinUnsupportedMsg = stringResource(R.string.pin_widget_unsupported)
+
+    // Re-check Notification Listener status every time user returns from Settings
+    val lifecycleOwner = LocalLifecycleOwner.current
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                viewModel.refreshPermissionState()
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    val handlePin: (Boolean) -> Unit = { isMini ->
+        val started = onRequestPinWidget(isMini)
+        scope.launch {
+            snackbarHostState.showSnackbar(if (started) pinRequestedMsg else pinUnsupportedMsg)
+        }
+    }
+
+    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+        val useRail = maxWidth >= 600.dp
+
+        Scaffold(
+            modifier = Modifier.fillMaxSize(),
+            containerColor = MaterialTheme.colorScheme.background,
+            contentWindowInsets = WindowInsets.safeDrawing,
+            snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
+            bottomBar = {
+                if (!useRail) {
+                    NavigationBar(
+                        windowInsets = WindowInsets.navigationBars,
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                    ) {
+                        VerseBarTab.entries.forEach { tab ->
+                            val selected = currentTab == tab
+                            NavigationBarItem(
+                                selected = selected,
+                                onClick = { currentTab = tab },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = stringResource(tab.labelRes),
+                                    )
+                                },
+                                label = { Text(stringResource(tab.labelRes)) },
+                                modifier = Modifier.testTag("nav_tab_${tab.route}"),
+                            )
+                        }
+                    }
+                }
+            },
+        ) { innerPadding ->
+            Row(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding),
+            ) {
+                if (useRail) {
+                    NavigationRail(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow,
+                        modifier = Modifier
+                            .fillMaxHeight()
+                            .windowInsetsPadding(WindowInsets.navigationBars),
+                    ) {
+                        VerseBarTab.entries.forEach { tab ->
+                            val selected = currentTab == tab
+                            NavigationRailItem(
+                                selected = selected,
+                                onClick = { currentTab = tab },
+                                icon = {
+                                    Icon(
+                                        imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                        contentDescription = stringResource(tab.labelRes),
+                                    )
+                                },
+                                label = { Text(stringResource(tab.labelRes)) },
+                                modifier = Modifier.testTag("rail_tab_${tab.route}"),
+                            )
+                        }
+                    }
+                }
+
+                Box(
+                    modifier = Modifier.fillMaxSize(),
+                    contentAlignment = Alignment.TopCenter,
+                ) {
+                    val contentModifier = Modifier.widthIn(max = 640.dp)
+                    when (currentTab) {
+                        VerseBarTab.STUDIO -> StudioScreen(
+                            playback = playback,
+                            lyricsState = lyricsState,
+                            activeLineIndex = activeLineIndex,
+                            positionMs = positionMs,
+                            settings = settings,
+                            albumArt = albumArt,
+                            hasNotificationAccess = hasNotificationAccess,
+                            onGrantAccess = onOpenNotificationSettings,
+                            onPinMainWidget = { handlePin(false) },
+                            onPinMiniWidget = { handlePin(true) },
+                            onStartPreview = { viewModel.startDemoPreview() },
+                            onStopPreview = { viewModel.stopPreview() },
+                            onPrevious = { viewModel.skipPrevious() },
+                            onPlayPause = { viewModel.togglePlayPause() },
+                            onNext = { viewModel.skipNext() },
+                            onSeekTo = { viewModel.seekTo(it) },
+                            onRetryLyrics = { viewModel.retryLyrics() },
+                            modifier = contentModifier,
+                        )
+
+                        VerseBarTab.STYLE -> StyleScreen(
+                            playback = playback,
+                            lyricsState = lyricsState,
+                            activeLineIndex = activeLineIndex,
+                            positionMs = positionMs,
+                            settings = settings,
+                            albumArt = albumArt,
+                            hasNotificationAccess = hasNotificationAccess,
+                            onUpdateSettings = { viewModel.updateSettings(it) },
+                            onPrevious = { viewModel.skipPrevious() },
+                            onPlayPause = { viewModel.togglePlayPause() },
+                            onNext = { viewModel.skipNext() },
+                            modifier = contentModifier,
+                        )
+
+                        VerseBarTab.LIBRARY -> LibraryScreen(
+                            searchQuery = searchQuery,
+                            searchState = searchState,
+                            cachedLibrary = cachedLibrary,
+                            readerTrack = readerTrack,
+                            onSearchQueryChange = { viewModel.onSearchQueryChanged(it) },
+                            onSubmitSearch = { viewModel.submitSearch() },
+                            onClearSearch = { viewModel.clearSearch() },
+                            onOpenReader = { viewModel.openReader(it) },
+                            onCloseReader = { viewModel.closeReader() },
+                            onPreviewOnWidget = { track ->
+                                viewModel.previewTrackOnWidget(track)
+                                currentTab = VerseBarTab.STUDIO
+                            },
+                            onDeleteCached = { viewModel.deleteCachedTrack(it) },
+                            modifier = contentModifier,
+                        )
+                    }
+                }
+            }
+        }
+    }
+}

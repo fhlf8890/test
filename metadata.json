@@ -1,0 +1,6 @@
+{
+  "name": "VerseBar",
+  "description": "Live synced lyrics home screen widget with playback controls and custom themes",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
