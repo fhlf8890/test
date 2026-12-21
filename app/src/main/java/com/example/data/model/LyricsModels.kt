@@ -88,6 +88,7 @@ enum class WidgetThemePreset(
     @ColorInt val onAccentColor: Int,
     val isLight: Boolean = false,
     val isDynamic: Boolean = false,
+    val isAlbumArt: Boolean = false,
 ) {
     DYNAMIC(
         id = "dynamic",
@@ -100,6 +101,17 @@ enum class WidgetThemePreset(
         onAccentColor = AndroidColor.parseColor("#FFFFFF"),
         isLight = true,
         isDynamic = true,
+    ),
+    ALBUM_ART(
+        id = "album_art",
+        label = "Album Art",
+        backgroundColor = AndroidColor.parseColor("#2A1B24"),
+        surfaceColor = AndroidColor.parseColor("#3B2633"),
+        primaryTextColor = AndroidColor.parseColor("#F7F5F2"),
+        mutedTextColor = AndroidColor.parseColor("#B0F7F5F2"),
+        accentColor = AndroidColor.parseColor("#F2A2B8"),
+        onAccentColor = AndroidColor.parseColor("#281018"),
+        isAlbumArt = true,
     ),
     DARK(
         id = "dark",
@@ -153,7 +165,13 @@ enum class WidgetThemePreset(
         onAccentColor = AndroidColor.parseColor("#4D1E0C"),
     );
 
-    fun resolve(context: Context): ResolvedWidgetColors {
+    fun resolve(
+        context: Context,
+        albumArtColors: ResolvedWidgetColors? = null,
+    ): ResolvedWidgetColors {
+        if (isAlbumArt && albumArtColors != null) {
+            return albumArtColors
+        }
         if (isDynamic && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
             val isDarkMode = (context.resources.configuration.uiMode and
                 android.content.res.Configuration.UI_MODE_NIGHT_MASK) ==
@@ -226,6 +244,13 @@ enum class AppFontOption(val id: String, val label: String) {
         fun fromId(id: String?): AppFontOption =
             entries.firstOrNull { it.id == id } ?: SYSTEM
     }
+}
+
+enum class WidgetSizePreset(val id: String, val label: String, val dimensions: String) {
+    COMPACT("compact", "Compact", "3×1"),
+    MINI("mini", "Mini", "4×1"),
+    MAIN("main", "Lyrics", "4×2"),
+    STAGE("stage", "Stage", "4×4"),
 }
 
 data class WidgetSettings(

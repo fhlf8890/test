@@ -6,6 +6,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.data.model.LyricsLoadState
 import com.example.data.model.PlaybackSnapshot
+import com.example.data.model.ResolvedWidgetColors
 import com.example.data.model.TrackLyrics
 import com.example.data.model.WidgetSettings
 import com.example.data.repository.LyricsRepository
@@ -34,6 +35,7 @@ class VerseBarViewModel(application: Application) : AndroidViewModel(application
     val playback: StateFlow<PlaybackSnapshot> = coordinator.playback
     val lyricsState: StateFlow<LyricsLoadState> = coordinator.lyricsState
     val albumArt: StateFlow<Bitmap?> = coordinator.albumArt
+    val albumArtColors: StateFlow<ResolvedWidgetColors?> = coordinator.albumArtColors
     val activeLineIndex: StateFlow<Int> = coordinator.activeLineIndex
     val currentPositionMs: StateFlow<Long> = coordinator.currentPositionMs
     val settings: StateFlow<WidgetSettings> = coordinator.settings

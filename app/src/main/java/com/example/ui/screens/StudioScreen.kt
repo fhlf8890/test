@@ -63,7 +63,9 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.LyricsLoadState
 import com.example.data.model.PlaybackSnapshot
+import com.example.data.model.ResolvedWidgetColors
 import com.example.data.model.WidgetSettings
+import com.example.data.model.WidgetSizePreset
 import com.example.data.parser.LrcParser
 import com.example.ui.components.WidgetPreviewCard
 import com.example.ui.theme.StatusGreen
@@ -78,10 +80,10 @@ fun StudioScreen(
     positionMs: Long,
     settings: WidgetSettings,
     albumArt: Bitmap?,
+    albumArtColors: ResolvedWidgetColors?,
     hasNotificationAccess: Boolean,
     onGrantAccess: () -> Unit,
-    onPinMainWidget: () -> Unit,
-    onPinMiniWidget: () -> Unit,
+    onPinWidget: (WidgetSizePreset) -> Unit,
     onStartPreview: () -> Unit,
     onStopPreview: () -> Unit,
     onPrevious: () -> Unit,
@@ -92,7 +94,7 @@ fun StudioScreen(
     onUpdateSettings: ((WidgetSettings) -> WidgetSettings) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    var previewMini by remember { mutableStateOf(false) }
+    var selectedSize by remember { mutableStateOf(WidgetSizePreset.MAIN) }
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
 
     Column(
@@ -138,33 +140,31 @@ fun StudioScreen(
                 }
             }
 
-            // Preview format switcher
+            // 4-size widget preview switcher (Compact, Mini, Lyrics, Stage)
             item {
+                val sizes = WidgetSizePreset.entries
                 SingleChoiceSegmentedButtonRow(
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("widget_size_switcher"),
                 ) {
-                    SegmentedButton(
-                        selected = !previewMini,
-                        onClick = { previewMini = false },
-                        shape = SegmentedButtonDefaults.itemShape(index = 0, count = 2),
-                        modifier = Modifier.testTag("preview_toggle_full"),
-                    ) {
-                        Text("4×2 Lyrics")
-                    }
-                    SegmentedButton(
-                        selected = previewMini,
-                        onClick = { previewMini = true },
-                        shape = SegmentedButtonDefaults.itemShape(index = 1, count = 2),
-                        modifier = Modifier.testTag("preview_toggle_mini"),
-                    ) {
-                        Text("4×1 Mini")
+                    sizes.forEachIndexed { idx, preset ->
+                        SegmentedButton(
+                            selected = selectedSize == preset,
+                            onClick = { selectedSize = preset },
+                            shape = SegmentedButtonDefaults.itemShape(index = idx, count = sizes.size),
+                            modifier = Modifier.testTag("preview_toggle_${preset.id}"),
+                        ) {
+                            Text(
+                                text = preset.dimensions,
+                                maxLines = 1,
+                            )
+                        }
                     }
                 }
             }
 
-            // Live Material You Widget Preview
+            // Live Material You / Album Art Widget Preview
             item {
                 WidgetPreviewCard(
                     playback = playback,
@@ -173,8 +173,9 @@ fun StudioScreen(
                     positionMs = positionMs,
                     settings = settings,
                     albumArt = albumArt,
+                    albumArtColors = albumArtColors,
                     hasNotificationAccess = hasNotificationAccess,
-                    showMini = previewMini,
+                    sizePreset = selectedSize,
                     onPrevious = onPrevious,
                     onPlayPause = onPlayPause,
                     onNext = onNext,
@@ -188,7 +189,7 @@ fun StudioScreen(
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Button(
-                        onClick = if (previewMini) onPinMiniWidget else onPinMainWidget,
+                        onClick = { onPinWidget(selectedSize) },
                         modifier = Modifier
                             .weight(1f)
                             .height(50.dp)
@@ -201,11 +202,7 @@ fun StudioScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = if (previewMini) {
-                                stringResource(R.string.action_pin_mini)
-                            } else {
-                                stringResource(R.string.action_pin_widget)
-                            },
+                            text = "Add ${selectedSize.label}",
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

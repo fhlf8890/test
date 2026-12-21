@@ -1,9 +1,13 @@
 <resources>
     <string name="app_name">VerseBar</string>
     <string name="widget_name_main">VerseBar Lyrics</string>
-    <string name="widget_desc_main">Live synced lyrics, album art, and playback controls in Material You style</string>
+    <string name="widget_desc_main">Live synced lyrics, album art, and playback controls (4×2)</string>
     <string name="widget_name_mini">VerseBar Mini</string>
-    <string name="widget_desc_mini">Compact single-line synced lyrics strip</string>
+    <string name="widget_desc_mini">Single-line synced lyrics strip with art (4×1)</string>
+    <string name="widget_name_compact">VerseBar Compact</string>
+    <string name="widget_desc_compact">Minimal lyric line and play/pause button (3×1)</string>
+    <string name="widget_name_stage">VerseBar Stage</string>
+    <string name="widget_desc_stage">Large full-stage synced lyrics with timestamps (4×4)</string>
     <string name="notification_listener_label">VerseBar Playback Listener</string>
 
     <string name="nav_studio">Playing</string>

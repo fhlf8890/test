@@ -21,6 +21,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Album
 import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
@@ -54,7 +55,9 @@ import com.example.R
 import com.example.data.model.AppFontOption
 import com.example.data.model.LyricsLoadState
 import com.example.data.model.PlaybackSnapshot
+import com.example.data.model.ResolvedWidgetColors
 import com.example.data.model.WidgetSettings
+import com.example.data.model.WidgetSizePreset
 import com.example.data.model.WidgetTextAlign
 import com.example.data.model.WidgetThemePreset
 import com.example.ui.components.WidgetPreviewCard
@@ -70,6 +73,7 @@ fun StyleScreen(
     positionMs: Long,
     settings: WidgetSettings,
     albumArt: Bitmap?,
+    albumArtColors: ResolvedWidgetColors?,
     hasNotificationAccess: Boolean,
     onUpdateSettings: ((WidgetSettings) -> WidgetSettings) -> Unit,
     onPrevious: () -> Unit,
@@ -98,8 +102,9 @@ fun StyleScreen(
                 positionMs = positionMs,
                 settings = settings,
                 albumArt = albumArt,
+                albumArtColors = albumArtColors,
                 hasNotificationAccess = hasNotificationAccess,
-                showMini = false,
+                sizePreset = WidgetSizePreset.MAIN,
                 onPrevious = onPrevious,
                 onPlayPause = onPlayPause,
                 onNext = onNext,
@@ -124,6 +129,7 @@ fun StyleScreen(
                         items(WidgetThemePreset.entries) { preset ->
                             ThemePresetSwatch(
                                 preset = preset,
+                                albumArtColors = albumArtColors,
                                 selected = preset == settings.themePreset,
                                 onClick = {
                                     onUpdateSettings { it.copy(themePreset = preset) }
@@ -406,11 +412,12 @@ fun StyleScreen(
 @Composable
 private fun ThemePresetSwatch(
     preset: WidgetThemePreset,
+    albumArtColors: ResolvedWidgetColors?,
     selected: Boolean,
     onClick: () -> Unit,
 ) {
     val context = LocalContext.current
-    val resolved = preset.resolve(context)
+    val resolved = preset.resolve(context, albumArtColors)
     val bg = Color(resolved.backgroundColor)
     val accent = Color(resolved.accentColor)
     val onAccent = Color(resolved.onAccentColor)
@@ -452,6 +459,13 @@ private fun ThemePresetSwatch(
                         modifier = Modifier.size(16.dp),
                     )
                 }
+            } else if (preset.isAlbumArt) {
+                Icon(
+                    imageVector = Icons.Rounded.Album,
+                    contentDescription = null,
+                    tint = accent,
+                    modifier = Modifier.size(22.dp),
+                )
             } else if (preset.isDynamic) {
                 Icon(
                     imageVector = Icons.Rounded.AutoAwesome,

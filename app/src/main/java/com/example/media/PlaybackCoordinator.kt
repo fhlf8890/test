@@ -18,6 +18,7 @@ import com.example.data.local.LyricsDatabase
 import com.example.data.local.WidgetPreferences
 import com.example.data.model.LyricsLoadState
 import com.example.data.model.PlaybackSnapshot
+import com.example.data.model.ResolvedWidgetColors
 import com.example.data.model.TrackLyrics
 import com.example.data.model.WidgetSettings
 import com.example.data.parser.LrcParser
@@ -52,6 +53,9 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
 
     private val _albumArt = MutableStateFlow<Bitmap?>(null)
     val albumArt: StateFlow<Bitmap?> = _albumArt.asStateFlow()
+
+    private val _albumArtColors = MutableStateFlow<ResolvedWidgetColors?>(null)
+    val albumArtColors: StateFlow<ResolvedWidgetColors?> = _albumArtColors.asStateFlow()
 
     private val _activeLineIndex = MutableStateFlow(-1)
     val activeLineIndex: StateFlow<Int> = _activeLineIndex.asStateFlow()
@@ -111,6 +115,7 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
         if (controller == null) {
             _playback.value = PlaybackSnapshot(hasActiveSession = false)
             _albumArt.value = null
+            _albumArtColors.value = null
             lastArtBitmapId = 0
             _lyricsState.value = LyricsLoadState.Idle
             _activeLineIndex.value = -1
@@ -165,6 +170,7 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
         if (title.isBlank() && artist.isBlank()) {
             _playback.value = PlaybackSnapshot(hasActiveSession = false, packageName = packageName)
             _albumArt.value = null
+            _albumArtColors.value = null
             lastArtBitmapId = 0
             _lyricsState.value = LyricsLoadState.Idle
             _activeLineIndex.value = -1
@@ -201,12 +207,15 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
             val hash = rawArt.generationId
             if (trackChanged || hash != lastArtBitmapId) {
                 // Keep widget bitmap compact (128x128) so Binder IPC stays ultra-fast
-                _albumArt.value = createSafeRoundedBitmap(rawArt, 128, 18f)
+                val rounded = createSafeRoundedBitmap(rawArt, 128, 18f)
+                _albumArt.value = rounded
+                _albumArtColors.value = AlbumArtPaletteExtractor.extract(rawArt)
                 lastArtBitmapId = hash
                 artChanged = true
             }
         } else if (trackChanged && _albumArt.value != null) {
             _albumArt.value = null
+            _albumArtColors.value = null
             lastArtBitmapId = 0
             artChanged = true
         }
@@ -291,6 +300,7 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
             playbackSpeed = 1f,
         )
         _albumArt.value = null
+        _albumArtColors.value = null
         lastArtBitmapId = 0
         _lyricsState.value = LyricsLoadState.Ready(track)
         _currentPositionMs.value = 0L
@@ -419,6 +429,7 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
             positionMs = pos,
             settings = _settings.value,
             albumArt = _albumArt.value,
+            albumArtColors = _albumArtColors.value,
             hasNotificationAccess = _hasNotificationAccess.value,
         )
     }
@@ -443,6 +454,7 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
             activeLineIndex = _activeLineIndex.value,
             positionMs = pos,
             settings = _settings.value,
+            albumArtColors = _albumArtColors.value,
             hasNotificationAccess = _hasNotificationAccess.value,
         )
     }
