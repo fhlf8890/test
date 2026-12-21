@@ -57,6 +57,7 @@ import com.example.data.model.LyricsLoadState
 import com.example.data.model.PlaybackSnapshot
 import com.example.data.model.WidgetSettings
 import com.example.data.model.WidgetTextAlign
+import com.example.ui.theme.resolveFontFamily
 
 @Composable
 fun WidgetPreviewCard(
@@ -246,6 +247,7 @@ private fun MainWidgetPreviewBody(
 
         Spacer(modifier = Modifier.height(10.dp))
 
+        val lyricFont = resolveFontFamily(settings.fontOption)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -257,6 +259,7 @@ private fun MainWidgetPreviewBody(
                 Text(
                     text = previewLines.prev2,
                     color = mutedColor.copy(alpha = 0.45f),
+                    fontFamily = lyricFont,
                     fontSize = (settings.fontScaleSp - 4f).coerceAtLeast(10f).sp,
                     textAlign = textAlign,
                     maxLines = 1,
@@ -268,6 +271,7 @@ private fun MainWidgetPreviewBody(
                 Text(
                     text = previewLines.prev1,
                     color = mutedColor.copy(alpha = 0.72f),
+                    fontFamily = lyricFont,
                     fontSize = (settings.fontScaleSp - 3f).coerceAtLeast(11f).sp,
                     textAlign = textAlign,
                     maxLines = 1,
@@ -289,6 +293,7 @@ private fun MainWidgetPreviewBody(
                 Text(
                     text = currentLine,
                     color = primaryColor,
+                    fontFamily = lyricFont,
                     fontSize = settings.fontScaleSp.sp,
                     lineHeight = (settings.fontScaleSp + 5f).sp,
                     fontWeight = FontWeight.Bold,
@@ -303,6 +308,7 @@ private fun MainWidgetPreviewBody(
                 Text(
                     text = previewLines.next1,
                     color = mutedColor.copy(alpha = 0.72f),
+                    fontFamily = lyricFont,
                     fontSize = (settings.fontScaleSp - 3f).coerceAtLeast(11f).sp,
                     textAlign = textAlign,
                     maxLines = 1,
@@ -314,6 +320,7 @@ private fun MainWidgetPreviewBody(
                 Text(
                     text = previewLines.next2,
                     color = mutedColor.copy(alpha = 0.45f),
+                    fontFamily = lyricFont,
                     fontSize = (settings.fontScaleSp - 4f).coerceAtLeast(10f).sp,
                     textAlign = textAlign,
                     maxLines = 1,
@@ -406,6 +413,7 @@ private fun MiniWidgetPreviewBody(
                 Text(
                     text = line,
                     color = primaryColor,
+                    fontFamily = resolveFontFamily(settings.fontOption),
                     fontSize = 14.sp,
                     fontWeight = FontWeight.Bold,
                     maxLines = 1,

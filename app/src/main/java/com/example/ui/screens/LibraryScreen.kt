@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
@@ -204,10 +205,10 @@ fun LibraryScreen(
                             )
                         }
                     } else {
-                        items(
+                        itemsIndexed(
                             items = searchState.tracks,
-                            key = { "search_${it.key}_${it.durationMs}" },
-                        ) { track ->
+                            key = { index, track -> "search_${index}_${track.key}_${track.durationMs}" },
+                        ) { _, track ->
                             TrackRowCard(
                                 track = track,
                                 showDelete = false,
@@ -256,10 +257,10 @@ fun LibraryScreen(
                     }
                 }
             } else {
-                items(
+                itemsIndexed(
                     items = cachedLibrary,
-                    key = { "cached_${it.key}" },
-                ) { track ->
+                    key = { index, track -> "cached_${index}_${track.key}" },
+                ) { _, track ->
                     TrackRowCard(
                         track = track,
                         showDelete = true,

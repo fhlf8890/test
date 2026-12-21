@@ -9,6 +9,7 @@ import com.example.data.parser.LrcParser
 import com.example.data.remote.LrclibApi
 import com.example.data.remote.LrclibClient
 import com.example.data.remote.LrclibTrackDto
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -77,6 +78,8 @@ class LyricsRepository(
                     return@withContext LyricsFetchResult.Success(domain)
                 }
             }
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (_: Exception) {
             // Fall through to search endpoint before giving up
         }
@@ -106,6 +109,8 @@ class LyricsRepository(
                 )
             )
             LyricsFetchResult.NotFound()
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             LyricsFetchResult.NotFound(message = e.localizedMessage ?: "Unable to reach lyrics service")
         }
@@ -128,6 +133,8 @@ class LyricsRepository(
                     )
                 }
             Result.success(results)
+        } catch (ce: CancellationException) {
+            throw ce
         } catch (e: Exception) {
             Result.failure(e)
         }
@@ -177,12 +184,13 @@ class LyricsRepository(
             plainLines.isNotEmpty() -> LyricsFormat.PLAIN
             else -> LyricsFormat.NONE
         }
+        val safeDurationMs = duration?.takeIf { it.isFinite() && it >= 0.0 }?.times(1000.0)?.toLong() ?: 0L
         return TrackLyrics(
             key = fallbackKey,
             trackName = trackName?.takeIf { it.isNotBlank() } ?: fallbackTitle,
             artistName = artistName?.takeIf { it.isNotBlank() } ?: fallbackArtist,
             albumName = albumName.orEmpty(),
-            durationMs = ((duration ?: 0.0) * 1000.0).toLong(),
+            durationMs = safeDurationMs,
             syncedLrc = syncedLyrics,
             plainLyrics = plainLyrics,
             lines = if (syncedLines.isNotEmpty()) syncedLines else plainLines,

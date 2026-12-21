@@ -50,6 +50,14 @@
                 android:textSize="14sp"
                 android:textStyle="bold" />
 
+            <ImageView
+                android:id="@+id/mini_lyric_font_image"
+                android:layout_width="match_parent"
+                android:layout_height="22dp"
+                android:contentDescription="@string/widget_name_mini"
+                android:scaleType="fitStart"
+                android:visibility="gone" />
+
             <TextView
                 android:id="@+id/mini_track_meta"
                 android:layout_width="match_parent"

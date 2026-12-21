@@ -53,6 +53,7 @@
     <string name="style_sync_offset">Lyric offset</string>
     <string name="style_appearance_title">Appearance</string>
     <string name="style_layout_title">Elements</string>
+    <string name="style_font_family">Font</string>
     <string name="style_font_size">Text size</string>
     <string name="style_visible_lines">Lines shown</string>
     <string name="style_alignment">Alignment</string>

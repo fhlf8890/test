@@ -64,6 +64,7 @@ val VerseBarShapes = Shapes(
 fun VerseBarTheme(
     darkTheme: Boolean = isSystemInDarkTheme(),
     dynamicColor: Boolean = true,
+    fontOption: com.example.data.model.AppFontOption = com.example.data.model.AppFontOption.SYSTEM,
     content: @Composable () -> Unit,
 ) {
     // Authentic Android 12+ Material You dynamic color scheme matching user's wallpaper
@@ -89,7 +90,7 @@ fun VerseBarTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
-        typography = Typography,
+        typography = buildTypography(fontOption),
         shapes = VerseBarShapes,
         content = content,
     )

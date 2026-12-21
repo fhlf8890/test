@@ -10,6 +10,7 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.longPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.AppFontOption
 import com.example.data.model.WidgetSettings
 import com.example.data.model.WidgetTextAlign
 import com.example.data.model.WidgetThemePreset
@@ -23,6 +24,7 @@ class WidgetPreferences(private val context: Context) {
 
     private object Keys {
         val THEME_PRESET = stringPreferencesKey("theme_preset")
+        val FONT_OPTION = stringPreferencesKey("font_option")
         val FONT_SCALE = floatPreferencesKey("font_scale")
         val VISIBLE_LINES = intPreferencesKey("visible_lines")
         val TEXT_ALIGN = stringPreferencesKey("text_align")
@@ -36,6 +38,7 @@ class WidgetPreferences(private val context: Context) {
     val settingsFlow: Flow<WidgetSettings> = context.widgetDataStore.data.map { prefs ->
         WidgetSettings(
             themePreset = WidgetThemePreset.fromId(prefs[Keys.THEME_PRESET]),
+            fontOption = AppFontOption.fromId(prefs[Keys.FONT_OPTION]),
             fontScaleSp = (prefs[Keys.FONT_SCALE] ?: 16f).coerceIn(12f, 22f),
             visibleLines = (prefs[Keys.VISIBLE_LINES] ?: 3).coerceIn(1, 5),
             textAlign = WidgetTextAlign.fromId(prefs[Keys.TEXT_ALIGN]),
@@ -53,6 +56,7 @@ class WidgetPreferences(private val context: Context) {
         context.widgetDataStore.edit { prefs ->
             val current = WidgetSettings(
                 themePreset = WidgetThemePreset.fromId(prefs[Keys.THEME_PRESET]),
+                fontOption = AppFontOption.fromId(prefs[Keys.FONT_OPTION]),
                 fontScaleSp = (prefs[Keys.FONT_SCALE] ?: 16f).coerceIn(12f, 22f),
                 visibleLines = (prefs[Keys.VISIBLE_LINES] ?: 3).coerceIn(1, 5),
                 textAlign = WidgetTextAlign.fromId(prefs[Keys.TEXT_ALIGN]),
@@ -64,6 +68,7 @@ class WidgetPreferences(private val context: Context) {
             )
             val updated = transform(current)
             prefs[Keys.THEME_PRESET] = updated.themePreset.id
+            prefs[Keys.FONT_OPTION] = updated.fontOption.id
             prefs[Keys.FONT_SCALE] = updated.fontScaleSp.coerceIn(12f, 22f)
             prefs[Keys.VISIBLE_LINES] = updated.visibleLines.coerceIn(1, 5)
             prefs[Keys.TEXT_ALIGN] = updated.textAlign.id

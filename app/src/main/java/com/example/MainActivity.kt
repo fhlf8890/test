@@ -85,7 +85,8 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         setContent {
-            VerseBarTheme {
+            val settings by viewModel.settings.collectAsStateWithLifecycle()
+            VerseBarTheme(fontOption = settings.fontOption) {
                 VerseBarApp(
                     viewModel = viewModel,
                     onOpenNotificationSettings = { openNotificationAccessSettings() },

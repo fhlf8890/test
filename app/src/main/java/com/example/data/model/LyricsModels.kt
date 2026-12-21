@@ -213,8 +213,24 @@ enum class WidgetTextAlign(val id: String, val label: String) {
     }
 }
 
+enum class AppFontOption(val id: String, val label: String) {
+    SYSTEM("system", "Android"),
+    JAKARTA("jakarta", "Jakarta"),
+    POPPINS("poppins", "Poppins"),
+    DM_SANS("dm_sans", "DM Sans"),
+    SPACE("space", "Space"),
+    PLAYFAIR("playfair", "Serif"),
+    MONO("mono", "Mono");
+
+    companion object {
+        fun fromId(id: String?): AppFontOption =
+            entries.firstOrNull { it.id == id } ?: SYSTEM
+    }
+}
+
 data class WidgetSettings(
     val themePreset: WidgetThemePreset = WidgetThemePreset.DYNAMIC,
+    val fontOption: AppFontOption = AppFontOption.SYSTEM,
     val fontScaleSp: Float = 16f,
     val visibleLines: Int = 3,
     val textAlign: WidgetTextAlign = WidgetTextAlign.LEFT,

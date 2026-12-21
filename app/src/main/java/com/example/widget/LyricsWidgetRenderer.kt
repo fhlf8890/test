@@ -15,6 +15,7 @@ import android.view.View
 import android.widget.RemoteViews
 import com.example.MainActivity
 import com.example.R
+import com.example.data.model.AppFontOption
 import com.example.data.model.LyricsLoadState
 import com.example.data.model.PlaybackSnapshot
 import com.example.data.model.ResolvedWidgetColors
@@ -114,15 +115,36 @@ object LyricsWidgetRenderer {
                 else -> settings.visibleLines
             }
             val partial = RemoteViews(context.packageName, R.layout.widget_lyrics_main)
-            partial.setTextViewText(R.id.widget_lyric_current, window.current)
-            partial.setTextColor(R.id.widget_lyric_current, colors.primaryTextColor)
-            partial.setTextViewTextSize(R.id.widget_lyric_current, TypedValue.COMPLEX_UNIT_SP, currentSize)
-            partial.setInt(R.id.widget_lyric_current, "setGravity", gravity)
+            if (settings.fontOption == AppFontOption.SYSTEM) {
+                partial.setViewVisibility(R.id.widget_lyrics_container, View.VISIBLE)
+                partial.setViewVisibility(R.id.widget_lyrics_font_image, View.GONE)
+                partial.setTextViewText(R.id.widget_lyric_current, window.current)
+                partial.setTextColor(R.id.widget_lyric_current, colors.primaryTextColor)
+                partial.setTextViewTextSize(R.id.widget_lyric_current, TypedValue.COMPLEX_UNIT_SP, currentSize)
+                partial.setInt(R.id.widget_lyric_current, "setGravity", gravity)
 
-            bindOptionalLine(partial, R.id.widget_lyric_prev1, window.prev1, effectiveVisibleLines >= 3, colors.mutedTextColor, nearSize, gravity)
-            bindOptionalLine(partial, R.id.widget_lyric_next1, window.next1, effectiveVisibleLines >= 3, colors.mutedTextColor, nearSize, gravity)
-            bindOptionalLine(partial, R.id.widget_lyric_prev2, window.prev2, effectiveVisibleLines >= 5, colors.mutedTextColor, farSize, gravity)
-            bindOptionalLine(partial, R.id.widget_lyric_next2, window.next2, effectiveVisibleLines >= 5, colors.mutedTextColor, farSize, gravity)
+                bindOptionalLine(partial, R.id.widget_lyric_prev1, window.prev1, effectiveVisibleLines >= 3, colors.mutedTextColor, nearSize, gravity)
+                bindOptionalLine(partial, R.id.widget_lyric_next1, window.next1, effectiveVisibleLines >= 3, colors.mutedTextColor, nearSize, gravity)
+                bindOptionalLine(partial, R.id.widget_lyric_prev2, window.prev2, effectiveVisibleLines >= 5, colors.mutedTextColor, farSize, gravity)
+                bindOptionalLine(partial, R.id.widget_lyric_next2, window.next2, effectiveVisibleLines >= 5, colors.mutedTextColor, farSize, gravity)
+            } else {
+                partial.setViewVisibility(R.id.widget_lyrics_container, View.GONE)
+                partial.setViewVisibility(R.id.widget_lyrics_font_image, View.VISIBLE)
+                val bmp = WidgetFontBitmapRenderer.renderMainLyricsBitmap(
+                    context = context,
+                    prev2 = window.prev2,
+                    prev1 = window.prev1,
+                    current = window.current,
+                    next1 = window.next1,
+                    next2 = window.next2,
+                    visibleLines = effectiveVisibleLines,
+                    fontOption = settings.fontOption,
+                    fontSizeSp = currentSize,
+                    align = settings.textAlign,
+                    colors = colors,
+                )
+                partial.setImageViewBitmap(R.id.widget_lyrics_font_image, bmp)
+            }
 
             if (settings.showProgressBar && playback.hasActiveSession && playback.durationMs > 0L) {
                 val progress = ((positionMs * 100L) / playback.durationMs).toInt().coerceIn(0, 100)
@@ -134,8 +156,22 @@ object LyricsWidgetRenderer {
         val miniIds = manager.getAppWidgetIds(ComponentName(context, MiniLyricsWidgetProvider::class.java))
         miniIds.forEach { appWidgetId ->
             val partial = RemoteViews(context.packageName, R.layout.widget_lyrics_mini)
-            partial.setTextViewText(R.id.mini_lyric_current, window.current)
-            partial.setTextColor(R.id.mini_lyric_current, colors.primaryTextColor)
+            if (settings.fontOption == AppFontOption.SYSTEM) {
+                partial.setViewVisibility(R.id.mini_lyric_current, View.VISIBLE)
+                partial.setViewVisibility(R.id.mini_lyric_font_image, View.GONE)
+                partial.setTextViewText(R.id.mini_lyric_current, window.current)
+                partial.setTextColor(R.id.mini_lyric_current, colors.primaryTextColor)
+            } else {
+                partial.setViewVisibility(R.id.mini_lyric_current, View.GONE)
+                partial.setViewVisibility(R.id.mini_lyric_font_image, View.VISIBLE)
+                val bmp = WidgetFontBitmapRenderer.renderMiniLyricBitmap(
+                    context = context,
+                    current = window.current,
+                    fontOption = settings.fontOption,
+                    colors = colors,
+                )
+                partial.setImageViewBitmap(R.id.mini_lyric_font_image, bmp)
+            }
             manager.partiallyUpdateAppWidget(appWidgetId, partial)
         }
     }
@@ -232,15 +268,36 @@ object LyricsWidgetRenderer {
         val nearSize = (currentSize - 3f).coerceAtLeast(10f)
         val farSize = (currentSize - 4f).coerceAtLeast(9.5f)
 
-        views.setTextViewText(R.id.widget_lyric_current, window.current)
-        views.setTextColor(R.id.widget_lyric_current, colors.primaryTextColor)
-        views.setTextViewTextSize(R.id.widget_lyric_current, TypedValue.COMPLEX_UNIT_SP, currentSize)
-        views.setInt(R.id.widget_lyric_current, "setGravity", gravity)
+        if (settings.fontOption == AppFontOption.SYSTEM) {
+            views.setViewVisibility(R.id.widget_lyrics_container, View.VISIBLE)
+            views.setViewVisibility(R.id.widget_lyrics_font_image, View.GONE)
+            views.setTextViewText(R.id.widget_lyric_current, window.current)
+            views.setTextColor(R.id.widget_lyric_current, colors.primaryTextColor)
+            views.setTextViewTextSize(R.id.widget_lyric_current, TypedValue.COMPLEX_UNIT_SP, currentSize)
+            views.setInt(R.id.widget_lyric_current, "setGravity", gravity)
 
-        bindOptionalLine(views, R.id.widget_lyric_prev1, window.prev1, effectiveVisibleLines >= 3, colors.mutedTextColor, nearSize, gravity)
-        bindOptionalLine(views, R.id.widget_lyric_next1, window.next1, effectiveVisibleLines >= 3, colors.mutedTextColor, nearSize, gravity)
-        bindOptionalLine(views, R.id.widget_lyric_prev2, window.prev2, effectiveVisibleLines >= 5, colors.mutedTextColor, farSize, gravity)
-        bindOptionalLine(views, R.id.widget_lyric_next2, window.next2, effectiveVisibleLines >= 5, colors.mutedTextColor, farSize, gravity)
+            bindOptionalLine(views, R.id.widget_lyric_prev1, window.prev1, effectiveVisibleLines >= 3, colors.mutedTextColor, nearSize, gravity)
+            bindOptionalLine(views, R.id.widget_lyric_next1, window.next1, effectiveVisibleLines >= 3, colors.mutedTextColor, nearSize, gravity)
+            bindOptionalLine(views, R.id.widget_lyric_prev2, window.prev2, effectiveVisibleLines >= 5, colors.mutedTextColor, farSize, gravity)
+            bindOptionalLine(views, R.id.widget_lyric_next2, window.next2, effectiveVisibleLines >= 5, colors.mutedTextColor, farSize, gravity)
+        } else {
+            views.setViewVisibility(R.id.widget_lyrics_container, View.GONE)
+            views.setViewVisibility(R.id.widget_lyrics_font_image, View.VISIBLE)
+            val bmp = WidgetFontBitmapRenderer.renderMainLyricsBitmap(
+                context = context,
+                prev2 = window.prev2,
+                prev1 = window.prev1,
+                current = window.current,
+                next1 = window.next1,
+                next2 = window.next2,
+                visibleLines = effectiveVisibleLines,
+                fontOption = settings.fontOption,
+                fontSizeSp = currentSize,
+                align = settings.textAlign,
+                colors = colors,
+            )
+            views.setImageViewBitmap(R.id.widget_lyrics_font_image, bmp)
+        }
 
         if (settings.showProgressBar && playback.hasActiveSession && playback.durationMs > 0L) {
             views.setViewVisibility(R.id.widget_progress, View.VISIBLE)
@@ -295,9 +352,23 @@ object LyricsWidgetRenderer {
             context.getString(R.string.widget_idle_title)
         }
 
-        views.setTextViewText(R.id.mini_lyric_current, window.current)
+        if (settings.fontOption == AppFontOption.SYSTEM) {
+            views.setViewVisibility(R.id.mini_lyric_current, View.VISIBLE)
+            views.setViewVisibility(R.id.mini_lyric_font_image, View.GONE)
+            views.setTextViewText(R.id.mini_lyric_current, window.current)
+            views.setTextColor(R.id.mini_lyric_current, colors.primaryTextColor)
+        } else {
+            views.setViewVisibility(R.id.mini_lyric_current, View.GONE)
+            views.setViewVisibility(R.id.mini_lyric_font_image, View.VISIBLE)
+            val bmp = WidgetFontBitmapRenderer.renderMiniLyricBitmap(
+                context = context,
+                current = window.current,
+                fontOption = settings.fontOption,
+                colors = colors,
+            )
+            views.setImageViewBitmap(R.id.mini_lyric_font_image, bmp)
+        }
         views.setTextViewText(R.id.mini_track_meta, meta)
-        views.setTextColor(R.id.mini_lyric_current, colors.primaryTextColor)
         views.setTextColor(R.id.mini_track_meta, colors.mutedTextColor)
 
         views.setImageViewResource(

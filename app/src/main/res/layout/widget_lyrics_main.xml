@@ -122,76 +122,89 @@
             </LinearLayout>
         </LinearLayout>
 
-        <!-- Synced Lyrics Stage -->
-        <LinearLayout
-            android:id="@+id/widget_lyrics_container"
+        <!-- Synced Lyrics Stage (native TextViews for Android font, crisp Bitmap for custom Google Fonts) -->
+        <FrameLayout
             android:layout_width="match_parent"
             android:layout_height="0dp"
             android:layout_marginTop="8dp"
             android:layout_marginBottom="8dp"
-            android:layout_weight="1"
-            android:gravity="center_vertical"
-            android:orientation="vertical">
+            android:layout_weight="1">
 
-            <TextView
-                android:id="@+id/widget_lyric_prev2"
+            <LinearLayout
+                android:id="@+id/widget_lyrics_container"
                 android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif"
-                android:maxLines="1"
-                android:paddingBottom="2dp"
-                android:textColor="@color/widget_text_muted"
-                android:textSize="12sp"
+                android:layout_height="match_parent"
+                android:gravity="center_vertical"
+                android:orientation="vertical">
+
+                <TextView
+                    android:id="@+id/widget_lyric_prev2"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:maxLines="1"
+                    android:paddingBottom="2dp"
+                    android:textColor="@color/widget_text_muted"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+
+                <TextView
+                    android:id="@+id/widget_lyric_prev1"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:maxLines="1"
+                    android:paddingBottom="3dp"
+                    android:textColor="@color/widget_text_muted"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/widget_lyric_current"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif-medium"
+                    android:lineSpacingExtra="1dp"
+                    android:maxLines="2"
+                    android:text="@string/widget_idle_lyric"
+                    android:textColor="@color/widget_text_primary"
+                    android:textSize="16sp"
+                    android:textStyle="bold" />
+
+                <TextView
+                    android:id="@+id/widget_lyric_next1"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:maxLines="1"
+                    android:paddingTop="3dp"
+                    android:textColor="@color/widget_text_muted"
+                    android:textSize="13sp" />
+
+                <TextView
+                    android:id="@+id/widget_lyric_next2"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:ellipsize="end"
+                    android:fontFamily="sans-serif"
+                    android:maxLines="1"
+                    android:paddingTop="2dp"
+                    android:textColor="@color/widget_text_muted"
+                    android:textSize="12sp"
+                    android:visibility="gone" />
+            </LinearLayout>
+
+            <ImageView
+                android:id="@+id/widget_lyrics_font_image"
+                android:layout_width="match_parent"
+                android:layout_height="match_parent"
+                android:contentDescription="@string/studio_synced_sheet"
+                android:scaleType="fitStart"
                 android:visibility="gone" />
-
-            <TextView
-                android:id="@+id/widget_lyric_prev1"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif"
-                android:maxLines="1"
-                android:paddingBottom="3dp"
-                android:textColor="@color/widget_text_muted"
-                android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/widget_lyric_current"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif-medium"
-                android:lineSpacingExtra="1dp"
-                android:maxLines="2"
-                android:text="@string/widget_idle_lyric"
-                android:textColor="@color/widget_text_primary"
-                android:textSize="16sp"
-                android:textStyle="bold" />
-
-            <TextView
-                android:id="@+id/widget_lyric_next1"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif"
-                android:maxLines="1"
-                android:paddingTop="3dp"
-                android:textColor="@color/widget_text_muted"
-                android:textSize="13sp" />
-
-            <TextView
-                android:id="@+id/widget_lyric_next2"
-                android:layout_width="match_parent"
-                android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:fontFamily="sans-serif"
-                android:maxLines="1"
-                android:paddingTop="2dp"
-                android:textColor="@color/widget_text_muted"
-                android:textSize="12sp"
-                android:visibility="gone" />
-        </LinearLayout>
+        </FrameLayout>
 
         <!-- Material 3 Rounded Progress Indicator -->
         <ProgressBar

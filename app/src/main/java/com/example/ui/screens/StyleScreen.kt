@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -50,12 +51,14 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.model.AppFontOption
 import com.example.data.model.LyricsLoadState
 import com.example.data.model.PlaybackSnapshot
 import com.example.data.model.WidgetSettings
 import com.example.data.model.WidgetTextAlign
 import com.example.data.model.WidgetThemePreset
 import com.example.ui.components.WidgetPreviewCard
+import com.example.ui.theme.resolveFontFamily
 import kotlin.math.roundToInt
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -225,6 +228,33 @@ fun StyleScreen(
                             modifier = Modifier.padding(18.dp),
                             verticalArrangement = Arrangement.spacedBy(16.dp),
                         ) {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    text = stringResource(R.string.style_font_family),
+                                    style = MaterialTheme.typography.bodyLarge,
+                                )
+                                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    items(AppFontOption.entries) { option ->
+                                        FilterChip(
+                                            selected = option == settings.fontOption,
+                                            onClick = { onUpdateSettings { it.copy(fontOption = option) } },
+                                            label = {
+                                                Text(
+                                                    text = option.label,
+                                                    fontFamily = resolveFontFamily(option),
+                                                    fontWeight = if (option == settings.fontOption) {
+                                                        FontWeight.SemiBold
+                                                    } else {
+                                                        FontWeight.Normal
+                                                    },
+                                                )
+                                            },
+                                            modifier = Modifier.testTag("font_option_${option.id}"),
+                                        )
+                                    }
+                                }
+                            }
+
                             Column {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
