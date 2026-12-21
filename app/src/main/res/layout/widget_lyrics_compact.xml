@@ -43,8 +43,10 @@
             <ImageView
                 android:id="@+id/compact_lyric_font_image"
                 android:layout_width="match_parent"
-                android:layout_height="30dp"
+                android:layout_height="wrap_content"
+                android:adjustViewBounds="true"
                 android:contentDescription="@string/widget_name_compact"
+                android:maxHeight="64dp"
                 android:scaleType="fitStart"
                 android:visibility="gone" />
         </FrameLayout>

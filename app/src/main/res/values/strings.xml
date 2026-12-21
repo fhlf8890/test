@@ -92,4 +92,6 @@
     <string name="status_reconnecting">Reconnecting…</string>
     <string name="style_karaoke_sweep">Lyric sweep animation</string>
     <string name="style_karaoke_direction">Sweep direction</string>
+    <string name="style_lock_text_size">Keep text size fixed</string>
+    <string name="style_lock_text_size_desc">Won\'t shrink lyrics on smaller widgets like 2×2 or 4×1; adjusts layout to fit instead.</string>
 </resources>

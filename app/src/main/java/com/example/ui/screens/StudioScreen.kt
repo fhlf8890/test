@@ -102,8 +102,8 @@ fun StudioScreen(
     modifier: Modifier = Modifier,
 ) {
     var selectedSize by remember { mutableStateOf(WidgetSizePreset.MAIN) }
-    var freeWidthCells by remember { mutableStateOf(4) }
-    var freeHeightCells by remember { mutableStateOf(2) }
+    val freeWidthCells = settings.freeWidthCells.coerceIn(2, 5)
+    val freeHeightCells = settings.freeHeightCells.coerceIn(1, 5)
     val scrollBehavior = TopAppBarDefaults.exitUntilCollapsedScrollBehavior()
     val sweepProgress = rememberSmoothLineProgress(
         playback = playback,
@@ -239,7 +239,10 @@ fun StudioScreen(
                             }
                             Slider(
                                 value = freeWidthCells.toFloat(),
-                                onValueChange = { freeWidthCells = it.roundToInt().coerceIn(2, 5) },
+                                onValueChange = { v ->
+                                    val snapped = v.roundToInt().coerceIn(2, 5)
+                                    onUpdateSettings { it.copy(freeWidthCells = snapped) }
+                                },
                                 valueRange = 2f..5f,
                                 steps = 2,
                                 modifier = Modifier.testTag("free_width_slider"),
@@ -260,7 +263,10 @@ fun StudioScreen(
                             }
                             Slider(
                                 value = freeHeightCells.toFloat(),
-                                onValueChange = { freeHeightCells = it.roundToInt().coerceIn(1, 5) },
+                                onValueChange = { v ->
+                                    val snapped = v.roundToInt().coerceIn(1, 5)
+                                    onUpdateSettings { it.copy(freeHeightCells = snapped) }
+                                },
                                 valueRange = 1f..5f,
                                 steps = 3,
                                 modifier = Modifier.testTag("free_height_slider"),
@@ -295,7 +301,11 @@ fun StudioScreen(
                         )
                         Spacer(modifier = Modifier.width(6.dp))
                         Text(
-                            text = "Add ${selectedSize.label}",
+                            text = if (selectedSize == WidgetSizePreset.FREE) {
+                                "Add $freeWidthCells×$freeHeightCells"
+                            } else {
+                                "Add ${selectedSize.label}"
+                            },
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )

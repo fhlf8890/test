@@ -54,16 +54,18 @@ object WidgetFontBitmapRenderer {
         colors: ResolvedWidgetColors,
         sweepProgress: Float = 1f,
         sweepDirection: KaraokeDirection = KaraokeDirection.LTR,
+        targetWidthDp: Float = 240f,
     ): Bitmap {
         val dm = context.resources.displayMetrics
-        val density = dm.density.coerceIn(1.5f, 3.0f)
-        // Compact width keeps Binder IPC fast while remaining razor sharp on 4-column widgets
-        val widthPx = (280f * density).toInt().coerceIn(420, 780)
+        // Cap effective bitmap density at 2.0f so Binder IPC stays ultra-fast (~4x smaller)
+        val density = dm.density.coerceIn(1.25f, 2.0f)
+        val scaleRatio = density / dm.density.coerceAtLeast(1f)
+        val widthPx = (targetWidthDp * density).toInt().coerceIn(260, 520)
         val typeface = getCachedTypeface(context, fontOption)
 
-        val currentSizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, fontSizeSp.coerceIn(12f, 30f), dm)
-        val nearSizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, (fontSizeSp - 3.5f).coerceAtLeast(10f), dm)
-        val farSizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, (fontSizeSp - 5f).coerceAtLeast(9.5f), dm)
+        val currentSizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, fontSizeSp.coerceIn(12f, 30f), dm) * scaleRatio
+        val nearSizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, (fontSizeSp - 3.5f).coerceAtLeast(10f), dm) * scaleRatio
+        val farSizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, (fontSizeSp - 5f).coerceAtLeast(9.5f), dm) * scaleRatio
 
         val layoutAlign = if (align == WidgetTextAlign.CENTER) {
             Layout.Alignment.ALIGN_CENTER
@@ -71,6 +73,7 @@ object WidgetFontBitmapRenderer {
             Layout.Alignment.ALIGN_NORMAL
         }
 
+        val currentMaxLines = if (visibleLines <= 1) 3 else 2
         val currentPaintBold = fontOption != AppFontOption.SYSTEM
         val currentLayout = buildStaticLayout(
             text = current,
@@ -80,7 +83,7 @@ object WidgetFontBitmapRenderer {
             color = colors.primaryTextColor,
             align = layoutAlign,
             bold = currentPaintBold,
-            maxLines = 2,
+            maxLines = currentMaxLines,
         )
 
         val rows = buildList {
@@ -99,9 +102,9 @@ object WidgetFontBitmapRenderer {
             }
         }
 
-        val gapPx = ceil(4f * density).toInt()
+        val gapPx = ceil(3.5f * density).toInt()
         val totalHeight = (rows.sumOf { it.second.height } + (rows.size - 1).coerceAtLeast(0) * gapPx + 8)
-            .coerceIn(32, 760)
+            .coerceIn(32, 540)
 
         val bitmap = Bitmap.createBitmap(widthPx, totalHeight, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
@@ -134,15 +137,19 @@ object WidgetFontBitmapRenderer {
         context: Context,
         current: String,
         fontOption: AppFontOption,
+        fontSizeSp: Float,
         colors: ResolvedWidgetColors,
         sweepProgress: Float = 1f,
         sweepDirection: KaraokeDirection = KaraokeDirection.LTR,
+        maxLines: Int = 1,
+        targetWidthDp: Float = 200f,
     ): Bitmap {
         val dm = context.resources.displayMetrics
-        val density = dm.density.coerceIn(1.5f, 3.0f)
-        val widthPx = (200f * density).toInt().coerceIn(320, 600)
+        val density = dm.density.coerceIn(1.25f, 2.0f)
+        val scaleRatio = density / dm.density.coerceAtLeast(1f)
+        val widthPx = (targetWidthDp * density).toInt().coerceIn(280, 440)
         val typeface = getCachedTypeface(context, fontOption)
-        val sizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, 14f, dm)
+        val sizePx = TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_SP, fontSizeSp.coerceIn(12f, 22f), dm) * scaleRatio
 
         val layout = buildStaticLayout(
             text = current,
@@ -152,10 +159,10 @@ object WidgetFontBitmapRenderer {
             color = colors.primaryTextColor,
             align = Layout.Alignment.ALIGN_NORMAL,
             bold = fontOption != AppFontOption.SYSTEM,
-            maxLines = 1,
+            maxLines = maxLines.coerceIn(1, 2),
         )
 
-        val heightPx = (layout.height + 6).coerceIn(24, 96)
+        val heightPx = (layout.height + 6).coerceIn(24, 160)
         val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         canvas.drawColor(Color.TRANSPARENT)
@@ -225,7 +232,7 @@ object WidgetFontBitmapRenderer {
                     paint.color = litColor
                 }
                 else -> {
-                    val feather = 0.08f
+                    val feather = 0.16f
                     val s1 = (lineFrac - feather).coerceIn(0f, 1f)
                     val s2 = (lineFrac + feather).coerceIn(s1, 1f)
                     val startX = if (direction == KaraokeDirection.LTR) left else right

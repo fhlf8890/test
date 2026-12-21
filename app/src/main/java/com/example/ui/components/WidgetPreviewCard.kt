@@ -197,6 +197,7 @@ fun WidgetPreviewCard(
                             albumArtColors = albumArtColors,
                             hasNotificationAccess = hasNotificationAccess,
                             sweepProgress = sweepProgress,
+                            compactCard = freeWidthCells <= 2 && freeHeightCells <= 2,
                             onPrevious = onPrevious,
                             onPlayPause = onPlayPause,
                             onNext = onNext,
@@ -241,6 +242,7 @@ private fun CompactWidgetPreviewBody(
     val onAccentColor = Color(resolved.onAccentColor)
     val previewLines = resolvePreviewLines(playback, lyricsState, activeLineIndex, hasNotificationAccess)
 
+    val compactFontSp = if (settings.lockTextSize) settings.fontScaleSp.coerceIn(12f, 22f) else settings.fontScaleSp.coerceIn(12f, 15f)
     Row(
         modifier = Modifier
             .fillMaxWidth(0.76f)
@@ -264,7 +266,8 @@ private fun CompactWidgetPreviewBody(
                 litColor = primaryColor,
                 style = MaterialTheme.typography.bodyMedium.copy(
                     fontFamily = resolveFontFamily(settings.fontOption),
-                    fontSize = 13.sp,
+                    fontSize = compactFontSp.sp,
+                    lineHeight = (compactFontSp + 4f).sp,
                     fontWeight = FontWeight.Bold,
                 ),
                 maxLines = 2,
@@ -301,6 +304,7 @@ private fun MainWidgetPreviewBody(
     albumArtColors: ResolvedWidgetColors?,
     hasNotificationAccess: Boolean,
     sweepProgress: Float,
+    compactCard: Boolean = false,
     onPrevious: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
@@ -316,6 +320,8 @@ private fun MainWidgetPreviewBody(
     val horizontalAlignment = if (settings.textAlign == WidgetTextAlign.CENTER) Alignment.CenterHorizontally else Alignment.Start
     val previewLines = resolvePreviewLines(playback, lyricsState, activeLineIndex, hasNotificationAccess)
     val lyricFont = resolveFontFamily(settings.fontOption)
+    val hideHeaderForLargeText = compactCard && settings.lockTextSize && settings.fontScaleSp >= 18f
+    val previewVisibleLines = if (hideHeaderForLargeText) 1 else settings.visibleLines
 
     Column(
         modifier = Modifier
@@ -326,61 +332,63 @@ private fun MainWidgetPreviewBody(
             .padding(horizontal = 16.dp, vertical = 14.dp)
             .testTag("main_widget_preview"),
     ) {
-        Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            if (settings.showAlbumArt) {
-                WidgetAlbumArt(albumArt, Color(resolved.surfaceColor), accentColor, sizeDp = 42, cornerDp = 12)
-                Spacer(modifier = Modifier.width(12.dp))
-            }
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = if (playback.hasActiveSession && playback.title.isNotBlank()) playback.title else stringResource(R.string.widget_idle_title),
-                    color = primaryColor,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = when {
-                        playback.isPreview -> "${playback.artist} · Preview"
-                        playback.hasActiveSession && playback.artist.isNotBlank() -> playback.artist
-                        !hasNotificationAccess -> "Tap to allow access"
-                        else -> "VerseBar"
-                    },
-                    color = mutedColor,
-                    style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (settings.showControls) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    IconButton(onClick = onPrevious, modifier = Modifier.testTag("widget_preview_prev")) {
-                        Icon(Icons.Rounded.SkipPrevious, stringResource(R.string.action_previous), tint = primaryColor, modifier = Modifier.size(20.dp))
-                    }
-                    IconButton(onClick = onPlayPause, modifier = Modifier.testTag("widget_preview_play_pause")) {
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .clip(RoundedCornerShape(13.dp))
-                                .background(accentColor),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
-                                contentDescription = stringResource(R.string.action_play_pause),
-                                tint = onAccentColor,
-                                modifier = Modifier.size(21.dp),
-                            )
+        if (!hideHeaderForLargeText) {
+            Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                if (settings.showAlbumArt && !compactCard) {
+                    WidgetAlbumArt(albumArt, Color(resolved.surfaceColor), accentColor, sizeDp = 42, cornerDp = 12)
+                    Spacer(modifier = Modifier.width(12.dp))
+                }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (playback.hasActiveSession && playback.title.isNotBlank()) playback.title else stringResource(R.string.widget_idle_title),
+                        color = primaryColor,
+                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = when {
+                            playback.isPreview -> "${playback.artist} · Preview"
+                            playback.hasActiveSession && playback.artist.isNotBlank() -> playback.artist
+                            !hasNotificationAccess -> "Tap to allow access"
+                            else -> "VerseBar"
+                        },
+                        color = mutedColor,
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+                if (settings.showControls && !compactCard) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        IconButton(onClick = onPrevious, modifier = Modifier.testTag("widget_preview_prev")) {
+                            Icon(Icons.Rounded.SkipPrevious, stringResource(R.string.action_previous), tint = primaryColor, modifier = Modifier.size(20.dp))
                         }
-                    }
-                    IconButton(onClick = onNext, modifier = Modifier.testTag("widget_preview_next")) {
-                        Icon(Icons.Rounded.SkipNext, stringResource(R.string.action_next), tint = primaryColor, modifier = Modifier.size(20.dp))
+                        IconButton(onClick = onPlayPause, modifier = Modifier.testTag("widget_preview_play_pause")) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(RoundedCornerShape(13.dp))
+                                    .background(accentColor),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = if (playback.isPlaying) Icons.Rounded.Pause else Icons.Rounded.PlayArrow,
+                                    contentDescription = stringResource(R.string.action_play_pause),
+                                    tint = onAccentColor,
+                                    modifier = Modifier.size(21.dp),
+                                )
+                            }
+                        }
+                        IconButton(onClick = onNext, modifier = Modifier.testTag("widget_preview_next")) {
+                            Icon(Icons.Rounded.SkipNext, stringResource(R.string.action_next), tint = primaryColor, modifier = Modifier.size(20.dp))
+                        }
                     }
                 }
             }
-        }
 
-        Spacer(modifier = Modifier.height(10.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+        }
 
         Column(
             modifier = Modifier
@@ -389,10 +397,10 @@ private fun MainWidgetPreviewBody(
             horizontalAlignment = horizontalAlignment,
             verticalArrangement = Arrangement.spacedBy(3.dp),
         ) {
-            if (settings.visibleLines >= 5 && !previewLines.prev2.isNullOrBlank()) {
+            if (previewVisibleLines >= 5 && !previewLines.prev2.isNullOrBlank()) {
                 Text(previewLines.prev2, color = mutedColor.copy(alpha = 0.45f), fontFamily = lyricFont, fontSize = (settings.fontScaleSp - 4f).coerceAtLeast(10f).sp, textAlign = textAlign, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
             }
-            if (settings.visibleLines >= 3 && !previewLines.prev1.isNullOrBlank()) {
+            if (previewVisibleLines >= 3 && !previewLines.prev1.isNullOrBlank()) {
                 Text(previewLines.prev1, color = mutedColor.copy(alpha = 0.72f), fontFamily = lyricFont, fontSize = (settings.fontScaleSp - 3f).coerceAtLeast(11f).sp, textAlign = textAlign, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
             }
             AnimatedContent(
@@ -415,15 +423,15 @@ private fun MainWidgetPreviewBody(
                         fontWeight = FontWeight.Bold,
                     ),
                     textAlign = textAlign,
-                    maxLines = 2,
+                    maxLines = if (hideHeaderForLargeText) 3 else 2,
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
-            if (settings.visibleLines >= 3 && !previewLines.next1.isNullOrBlank()) {
+            if (previewVisibleLines >= 3 && !previewLines.next1.isNullOrBlank()) {
                 Text(previewLines.next1, color = mutedColor.copy(alpha = 0.72f), fontFamily = lyricFont, fontSize = (settings.fontScaleSp - 3f).coerceAtLeast(11f).sp, textAlign = textAlign, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
             }
-            if (settings.visibleLines >= 5 && !previewLines.next2.isNullOrBlank()) {
+            if (previewVisibleLines >= 5 && !previewLines.next2.isNullOrBlank()) {
                 Text(previewLines.next2, color = mutedColor.copy(alpha = 0.45f), fontFamily = lyricFont, fontSize = (settings.fontScaleSp - 4f).coerceAtLeast(10f).sp, textAlign = textAlign, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.fillMaxWidth())
             }
         }
@@ -627,6 +635,8 @@ private fun MiniWidgetPreviewBody(
             WidgetAlbumArt(albumArt, Color(resolved.surfaceColor), accentColor, sizeDp = 38, cornerDp = 11)
             Spacer(modifier = Modifier.width(10.dp))
         }
+        val miniFontSp = if (settings.lockTextSize) settings.fontScaleSp.coerceIn(12f, 22f) else settings.fontScaleSp.coerceIn(12f, 16f)
+        val miniHideMeta = settings.lockTextSize && miniFontSp >= 18f
         Column(modifier = Modifier.weight(1f)) {
             AnimatedContent(
                 targetState = previewLines.current,
@@ -640,22 +650,25 @@ private fun MiniWidgetPreviewBody(
                     litColor = primaryColor,
                     style = MaterialTheme.typography.bodyMedium.copy(
                         fontFamily = resolveFontFamily(settings.fontOption),
-                        fontSize = 14.sp,
+                        fontSize = miniFontSp.sp,
+                        lineHeight = (miniFontSp + 4f).sp,
                         fontWeight = FontWeight.Bold,
                     ),
+                    maxLines = if (miniHideMeta) 2 else 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+            if (!miniHideMeta) {
+                Text(
+                    text = if (playback.hasActiveSession && playback.title.isNotBlank()) {
+                        listOf(playback.title, playback.artist).filter { it.isNotBlank() }.joinToString(" · ")
+                    } else stringResource(R.string.widget_idle_title),
+                    color = mutedColor,
+                    fontSize = 11.5.sp,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
             }
-            Text(
-                text = if (playback.hasActiveSession && playback.title.isNotBlank()) {
-                    listOf(playback.title, playback.artist).filter { it.isNotBlank() }.joinToString(" · ")
-                } else stringResource(R.string.widget_idle_title),
-                color = mutedColor,
-                fontSize = 11.5.sp,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
         IconButton(onClick = onPlayPause, modifier = Modifier.testTag("mini_preview_play_pause")) {
             Box(

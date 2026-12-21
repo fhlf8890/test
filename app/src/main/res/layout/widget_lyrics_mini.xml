@@ -44,7 +44,7 @@
                 android:layout_height="wrap_content"
                 android:ellipsize="end"
                 android:fontFamily="sans-serif-medium"
-                android:maxLines="1"
+                android:maxLines="2"
                 android:text="@string/widget_idle_lyric"
                 android:textColor="@color/widget_text_primary"
                 android:textSize="14sp"
@@ -53,8 +53,10 @@
             <ImageView
                 android:id="@+id/mini_lyric_font_image"
                 android:layout_width="match_parent"
-                android:layout_height="22dp"
+                android:layout_height="wrap_content"
+                android:adjustViewBounds="true"
                 android:contentDescription="@string/widget_name_mini"
+                android:maxHeight="54dp"
                 android:scaleType="fitStart"
                 android:visibility="gone" />
 

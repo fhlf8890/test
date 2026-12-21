@@ -37,6 +37,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 
 class PlaybackCoordinator private constructor(private val appContext: Context) {
 
@@ -84,6 +85,7 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
     private var lastWidgetSweepBucket: Int = -1
     private var previewTrack: TrackLyrics? = null
     private var lastArtBitmapId: Int = 0
+    private val widgetRenderBusy = AtomicBoolean(false)
 
     init {
         refreshPermissionState()
@@ -92,8 +94,17 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
             preferences.settingsFlow.collectLatest { updated ->
                 val offsetChanged = updated.syncOffsetMs != _settings.value.syncOffsetMs
                 val keepAliveChanged = updated.keepAliveEnabled != _settings.value.keepAliveEnabled
-                val styleChanged = updated.copy(syncOffsetMs = 0L, keepAliveEnabled = true) !=
-                    _settings.value.copy(syncOffsetMs = 0L, keepAliveEnabled = true)
+                val styleChanged = updated.copy(
+                    syncOffsetMs = 0L,
+                    keepAliveEnabled = true,
+                    freeWidthCells = 2,
+                    freeHeightCells = 2,
+                ) != _settings.value.copy(
+                    syncOffsetMs = 0L,
+                    keepAliveEnabled = true,
+                    freeWidthCells = 2,
+                    freeHeightCells = 2,
+                )
                 _settings.value = updated
                 if (keepAliveChanged) {
                     ensureBackgroundServiceState()
@@ -513,24 +524,37 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
      * Skips re-sending the album art Bitmap over Binder IPC so home-screen launchers
      * render the new line with near-zero delay!
      */
-    private fun pushPartialWidgetUpdate() {
+    private fun pushPartialWidgetUpdate(allowDropIfBusy: Boolean = false) {
+        if (allowDropIfBusy && !widgetRenderBusy.compareAndSet(false, true)) return
+        if (!allowDropIfBusy) widgetRenderBusy.set(true)
+
         val snapshot = _playback.value
         val state = _lyricsState.value
+        val lineIdx = _activeLineIndex.value
         val pos = _currentPositionMs.value
+        val currentSettings = _settings.value
+        val artColors = _albumArtColors.value
+        val hasAccess = _hasNotificationAccess.value
         val duration = snapshot.durationMs
-        lastWidgetLineIndex = _activeLineIndex.value
+        lastWidgetLineIndex = lineIdx
         lastWidgetProgressBucket = if (duration > 0L) ((pos * 100L) / duration).toInt().coerceIn(0, 100) else 0
 
-        LyricsWidgetRenderer.partiallyUpdateLyrics(
-            context = appContext,
-            playback = snapshot,
-            lyricsState = state,
-            activeLineIndex = _activeLineIndex.value,
-            positionMs = pos,
-            settings = _settings.value,
-            albumArtColors = _albumArtColors.value,
-            hasNotificationAccess = _hasNotificationAccess.value,
-        )
+        scope.launch(Dispatchers.Default) {
+            try {
+                LyricsWidgetRenderer.partiallyUpdateLyrics(
+                    context = appContext,
+                    playback = snapshot,
+                    lyricsState = state,
+                    activeLineIndex = lineIdx,
+                    positionMs = pos,
+                    settings = currentSettings,
+                    albumArtColors = artColors,
+                    hasNotificationAccess = hasAccess,
+                )
+            } finally {
+                widgetRenderBusy.set(false)
+            }
+        }
     }
 
     /**
@@ -567,7 +591,7 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
     private fun computeDelayToNextEventMs(currentAdjustedPosMs: Long, speed: Float): Long {
         val safeSpeed = speed.coerceAtLeast(0.25f)
         val ready = _lyricsState.value as? LyricsLoadState.Ready
-        val maxIdleTickMs = if (_settings.value.karaokeSweepEnabled && ready?.lyrics?.isSynced == true) 220L else 1000L
+        val maxIdleTickMs = if (_settings.value.karaokeSweepEnabled && ready?.lyrics?.isSynced == true) 100L else 1000L
         if (ready == null || !ready.lyrics.isSynced || ready.lyrics.lines.isEmpty()) {
             return 1000L
         }
@@ -620,7 +644,7 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
 
         val sweepBucket = if (_settings.value.karaokeSweepEnabled && ready?.lyrics?.isSynced == true) {
             val p = KaraokeTiming.lineProgress(_lyricsState.value, _playback.value, newIdx, pos)
-            (p * 24f).toInt().coerceIn(0, 24)
+            (p * 64f).toInt().coerceIn(0, 64)
         } else {
             -1
         }
@@ -629,7 +653,8 @@ class PlaybackCoordinator private constructor(private val appContext: Context) {
 
         when {
             forceFull -> pushFullWidgetUpdate()
-            forcePartial || lineChanged || progressStepped || sweepStepped -> pushPartialWidgetUpdate()
+            forcePartial || lineChanged -> pushPartialWidgetUpdate(allowDropIfBusy = false)
+            progressStepped || sweepStepped -> pushPartialWidgetUpdate(allowDropIfBusy = true)
         }
     }
 

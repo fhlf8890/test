@@ -293,6 +293,14 @@ fun StyleScreen(
                                 )
                             }
 
+                            AndroidToggleRow(
+                                label = stringResource(R.string.style_lock_text_size),
+                                description = stringResource(R.string.style_lock_text_size_desc),
+                                checked = settings.lockTextSize,
+                                onCheckedChange = { v -> onUpdateSettings { it.copy(lockTextSize = v) } },
+                                tag = "toggle_lock_text_size",
+                            )
+
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                 Text(
                                     text = stringResource(R.string.style_visible_lines),
@@ -664,6 +672,7 @@ private fun AndroidToggleRow(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
     tag: String,
+    description: String? = null,
 ) {
     Row(
         modifier = Modifier
@@ -673,11 +682,24 @@ private fun AndroidToggleRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        Text(
-            text = label,
-            style = MaterialTheme.typography.bodyLarge,
-            color = MaterialTheme.colorScheme.onSurface,
-        )
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(end = 12.dp),
+        ) {
+            Text(
+                text = label,
+                style = MaterialTheme.typography.bodyLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+            )
+            if (!description.isNullOrBlank()) {
+                Text(
+                    text = description,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         Switch(
             checked = checked,
             onCheckedChange = onCheckedChange,

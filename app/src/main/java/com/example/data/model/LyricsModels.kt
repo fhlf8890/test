@@ -278,6 +278,9 @@ data class WidgetSettings(
     val keepAliveEnabled: Boolean = true,
     val karaokeSweepEnabled: Boolean = true,
     val karaokeDirection: KaraokeDirection = KaraokeDirection.LTR,
+    val lockTextSize: Boolean = true,
+    val freeWidthCells: Int = 2,
+    val freeHeightCells: Int = 2,
 )
 
 object KaraokeTiming {

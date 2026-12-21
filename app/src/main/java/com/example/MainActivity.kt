@@ -101,7 +101,9 @@ class MainActivity : ComponentActivity() {
                     viewModel = viewModel,
                     onOpenNotificationSettings = { openNotificationAccessSettings() },
                     onOpenBatterySettings = { openBatterySettings() },
-                    onRequestPinWidget = { sizePreset -> requestPinWidget(sizePreset) },
+                    onRequestPinWidget = { sizePreset ->
+                        requestPinWidget(sizePreset, settings.freeWidthCells, settings.freeHeightCells)
+                    },
                 )
             }
         }
@@ -129,7 +131,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun requestPinWidget(sizePreset: WidgetSizePreset): Boolean {
+    private fun requestPinWidget(
+        sizePreset: WidgetSizePreset,
+        freeWidthCells: Int = 2,
+        freeHeightCells: Int = 2,
+    ): Boolean {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
         val appWidgetManager = AppWidgetManager.getInstance(this)
         if (!appWidgetManager.isRequestPinAppWidgetSupported) return false
@@ -138,7 +144,13 @@ class MainActivity : ComponentActivity() {
             WidgetSizePreset.MINI -> MiniLyricsWidgetProvider::class.java
             WidgetSizePreset.MAIN -> LyricsWidgetProvider::class.java
             WidgetSizePreset.STAGE -> StageLyricsWidgetProvider::class.java
-            WidgetSizePreset.FREE -> FreeLyricsWidgetProvider::class.java
+            WidgetSizePreset.FREE -> when {
+                freeHeightCells <= 1 && freeWidthCells <= 3 -> CompactLyricsWidgetProvider::class.java
+                freeHeightCells <= 1 -> MiniLyricsWidgetProvider::class.java
+                freeWidthCells <= 2 -> FreeLyricsWidgetProvider::class.java // 2x2 default
+                freeHeightCells <= 2 -> LyricsWidgetProvider::class.java // 4x2 default
+                else -> StageLyricsWidgetProvider::class.java // 4x4 default
+            }
         }
         return appWidgetManager.requestPinAppWidget(ComponentName(this, targetClass), null, null)
     }

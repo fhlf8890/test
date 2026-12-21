@@ -37,6 +37,9 @@ class WidgetPreferences(private val context: Context) {
         val KEEP_ALIVE_ENABLED = booleanPreferencesKey("keep_alive_enabled")
         val KARAOKE_SWEEP_ENABLED = booleanPreferencesKey("karaoke_sweep_enabled")
         val KARAOKE_DIRECTION = stringPreferencesKey("karaoke_direction")
+        val LOCK_TEXT_SIZE = booleanPreferencesKey("lock_text_size")
+        val FREE_WIDTH_CELLS = intPreferencesKey("free_width_cells")
+        val FREE_HEIGHT_CELLS = intPreferencesKey("free_height_cells")
     }
 
     val settingsFlow: Flow<WidgetSettings> = context.widgetDataStore.data.map { prefs ->
@@ -54,6 +57,9 @@ class WidgetPreferences(private val context: Context) {
             keepAliveEnabled = prefs[Keys.KEEP_ALIVE_ENABLED] ?: true,
             karaokeSweepEnabled = prefs[Keys.KARAOKE_SWEEP_ENABLED] ?: true,
             karaokeDirection = KaraokeDirection.fromId(prefs[Keys.KARAOKE_DIRECTION]),
+            lockTextSize = prefs[Keys.LOCK_TEXT_SIZE] ?: true,
+            freeWidthCells = (prefs[Keys.FREE_WIDTH_CELLS] ?: 2).coerceIn(2, 5),
+            freeHeightCells = (prefs[Keys.FREE_HEIGHT_CELLS] ?: 2).coerceIn(1, 5),
         )
     }
 
@@ -75,6 +81,9 @@ class WidgetPreferences(private val context: Context) {
                 keepAliveEnabled = prefs[Keys.KEEP_ALIVE_ENABLED] ?: true,
                 karaokeSweepEnabled = prefs[Keys.KARAOKE_SWEEP_ENABLED] ?: true,
                 karaokeDirection = KaraokeDirection.fromId(prefs[Keys.KARAOKE_DIRECTION]),
+                lockTextSize = prefs[Keys.LOCK_TEXT_SIZE] ?: true,
+                freeWidthCells = (prefs[Keys.FREE_WIDTH_CELLS] ?: 2).coerceIn(2, 5),
+                freeHeightCells = (prefs[Keys.FREE_HEIGHT_CELLS] ?: 2).coerceIn(1, 5),
             )
             val updated = transform(current)
             prefs[Keys.THEME_PRESET] = updated.themePreset.id
@@ -90,6 +99,9 @@ class WidgetPreferences(private val context: Context) {
             prefs[Keys.KEEP_ALIVE_ENABLED] = updated.keepAliveEnabled
             prefs[Keys.KARAOKE_SWEEP_ENABLED] = updated.karaokeSweepEnabled
             prefs[Keys.KARAOKE_DIRECTION] = updated.karaokeDirection.id
+            prefs[Keys.LOCK_TEXT_SIZE] = updated.lockTextSize
+            prefs[Keys.FREE_WIDTH_CELLS] = updated.freeWidthCells.coerceIn(2, 5)
+            prefs[Keys.FREE_HEIGHT_CELLS] = updated.freeHeightCells.coerceIn(1, 5)
         }
     }
 }
