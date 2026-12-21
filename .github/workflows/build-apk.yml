@@ -41,12 +41,16 @@ jobs:
             echo "sdkmanager not found; relying on Gradle automatic SDK download."
           fi
 
+          ls -la "$SDK_DIR/platforms" || true
+          ls -la "$SDK_DIR/build-tools" || true
+
       - name: Set up debug keystore
         shell: bash
         run: |
           if [ -f debug.keystore.base64 ]; then
-            base64 -d debug.keystore.base64 > debug.keystore
-          elif [ ! -f debug.keystore ]; then
+            tr -d '\r\n ' < debug.keystore.base64 | base64 -d > debug.keystore || rm -f debug.keystore
+          fi
+          if [ ! -s debug.keystore ]; then
             keytool -genkeypair -v \
               -keystore debug.keystore \
               -storepass android \
@@ -60,7 +64,9 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build Debug APK
-        run: ./gradlew :app:assembleDebug --no-daemon -Dorg.gradle.jvmargs=-Xmx3g -Pandroid.builder.sdkDownload=true
+        env:
+          GRADLE_OPTS: "-Dorg.gradle.jvmargs=-Xmx4g -Dfile.encoding=UTF-8"
+        run: ./gradlew :app:assembleDebug --no-daemon --no-configuration-cache --stacktrace -Pandroid.builder.sdkDownload=true
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
